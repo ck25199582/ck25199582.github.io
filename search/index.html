@@ -51,6 +51,19 @@ select{height:42px}
 .muted{color:var(--muted)}
 .msg{text-align:center;color:var(--muted);padding:24px 8px;font-size:15px}
 .err{color:var(--danger)}
+.tbl{overflow:auto;max-height:72vh;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.tbl table{border-collapse:collapse;font-size:14px;width:100%}
+.tbl th,.tbl td{padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+.tbl th{position:sticky;top:0;background:#f7f8fa;color:var(--muted);font-weight:600;z-index:1}
+.tbl td:first-child{position:sticky;left:0;background:inherit}
+.tbl th:first-child{position:sticky;left:0;z-index:2;background:#f7f8fa}
+.tbl tbody tr{background:#fff}
+.tbl tbody tr:nth-child(even){background:#f9fafb}
+.tbl td.wrap{white-space:normal;min-width:120px;color:var(--muted);font-size:13px}
+.num{text-align:right!important}
+table.bill{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+table.bill td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
+table.bill td+td{padding-left:8px;white-space:nowrap}
 .hidden{display:none!important}
 #loading{position:fixed;inset:0;background:rgba(255,255,255,.55);display:none;align-items:center;justify-content:center;z-index:50}
 #loading div{background:#222;color:#fff;padding:10px 18px;border-radius:8px}
@@ -224,20 +237,22 @@ function summary(d, unit) {
     (d.capped ? `<p class="muted" style="font-size:13px;margin:0 0 10px">共 ${money(d.count)} 筆，下面列出最新的 ${d.rows.length} 筆，可縮小條件再查。</p>` : '');
 }
 
+const shortDate = d => d.slice(0, 4) === String(new Date().getFullYear()) ? d.slice(5).replace('-', '/') : d.replace(/-/g, '/');
+
 async function runTrips() {
   const f = { from: $('#t-from').value, to: $('#t-to').value, client: $('#t-client').value.trim(), plate: $('#t-plate').value.trim(), driver: $('#t-driver').value.trim(), q: $('#t-q').value.trim() };
   try {
     const d = await api('trips', { filters: f });
     if (!d.count) return $('#t-out').innerHTML = '<p class="msg">找不到符合的車趟</p>';
     // [日期, 編號, 客戶, 車型, 起點, 終點, 時間, 車種, 車號, 司機, 金額, 備註, 請款]
-    $('#t-out').innerHTML = summary(d, '趟數') + '<div class="list">' + d.rows.map(r => `
-      <div class="item">
-        <div class="top"><span class="date">${esc(r[0])}${r[6] ? ' ' + esc(r[6]) : ''}${r[1] ? '　' + esc(r[1]) : ''}</span><span class="amt">${r[10] ? '$' + money(r[10]) : ''}</span></div>
-        <div class="main">${esc(r[2] || '（無客戶）')}${r[3] ? '　<span class="muted" style="font-weight:400">' + esc(r[3]) + '</span>' : ''}</div>
-        <div class="sub">${esc(r[4])} → ${esc(r[5])}</div>
-        <div class="sub">${r[7] ? '<span class="pill">' + esc(r[7]) + '</span>' : ''}${esc(r[8])}${r[9] ? '　司機 ' + esc(r[9]) : ''}</div>
-        ${r[11] || r[12] ? `<div class="note">${r[12] ? '請款：' + esc(r[12]) + (r[11] ? '　' : '') : ''}${esc(r[11] || '')}</div>` : ''}
-      </div>`).join('') + '</div>';
+    const rows = d.rows.slice().sort((a, b) => (b[0] + b[6]).localeCompare(a[0] + a[6]));
+    $('#t-out').innerHTML = summary(d, '趟數') + `<div class="tbl"><table>
+      <thead><tr><th>日期</th><th>時間</th><th>客戶</th><th>車型</th><th>起點</th><th>終點</th><th>車號</th><th>司機</th><th class="num">金額</th><th>請款</th><th>備註</th><th>編號</th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td>${esc(shortDate(r[0]))}</td><td>${esc(r[6])}</td><td><b>${esc(r[2])}</b></td><td>${esc(r[3])}</td>
+        <td>${esc(r[4])}</td><td>${esc(r[5])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td>
+        <td class="num">${r[10] ? money(r[10]) : ''}</td><td>${esc(r[12])}</td><td class="wrap">${esc(r[11])}</td><td class="muted">${esc(r[1])}</td>
+      </tr>`).join('')}</tbody></table></div>`;
   } catch (e) { $('#t-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
 }
 
@@ -247,12 +262,24 @@ async function runMaint() {
     const d = await api('maint', { filters: f });
     if (!d.count) return $('#m-out').innerHTML = '<p class="msg">找不到符合的紀錄</p>';
     // [日期, 類別, 車輛, 項目, 數量, 單價, 金額, 修理廠, 里程, 備註]
-    $('#m-out').innerHTML = summary(d, '筆數') + '<div class="list">' + d.rows.map(r => `
+    // 同一天、同修理廠、同車輛 = 同一張維修單
+    const bills = [], idx = {};
+    d.rows.forEach(r => {
+      const k = r[0] + '|' + r[7] + '|' + r[2];
+      let b = idx[k];
+      if (!b) { b = idx[k] = { date: r[0], shop: r[7], vehicle: r[2], cat: r[1], items: [], total: 0, km: 0, notes: [] }; bills.push(b); }
+      b.items.push(r); b.total += Number(r[6]) || 0;
+      if (r[8]) b.km = Math.max(b.km, r[8]);
+      if (r[9] && !b.notes.includes(r[9])) b.notes.push(r[9]);
+    });
+    const head = `<div class="sum"><div><b>${money(bills.length)}${d.capped ? '+' : ''}</b><span>維修單</span></div><div><b>${money(d.total)}</b><span>金額合計（元，共 ${money(d.count)} 項）</span></div></div>` +
+      (d.capped ? `<p class="muted" style="font-size:13px;margin:0 0 10px">項目較多，下面只列出最新的 ${d.rows.length} 項，可縮小條件再查；金額合計是全部的。</p>` : '');
+    $('#m-out').innerHTML = head + '<div class="list">' + bills.map(b => `
       <div class="item">
-        <div class="top"><span class="date">${esc(r[0])}　${r[1] ? '<span class="pill">' + esc(r[1]) + '</span>' : ''}${esc(r[2])}</span><span class="amt">${r[6] ? '$' + money(r[6]) : ''}</span></div>
-        <div class="main">${esc(r[3])}</div>
-        <div class="sub">${[r[4] && '數量 ' + esc(r[4]), r[5] && '單價 ' + money(r[5]), r[7] && esc(r[7]), r[8] && '里程 ' + money(r[8])].filter(Boolean).join('　')}</div>
-        ${r[9] ? `<div class="note">${esc(r[9])}</div>` : ''}
+        <div class="top"><span class="main" style="margin:0">${b.cat ? '<span class="pill">' + esc(b.cat) + '</span>' : ''}${esc(b.vehicle)}</span><span class="amt">$${money(b.total)}</span></div>
+        <div class="date">${esc(b.date)}　${esc(b.shop || '（無修理廠）')}${b.km ? '　里程 ' + money(b.km) : ''}</div>
+        <table class="bill"><tbody>${b.items.map(r => `<tr><td>${esc(r[3])}</td><td class="muted">${esc(r[4])}</td><td class="num">${r[6] ? money(r[6]) : ''}</td></tr>`).join('')}</tbody></table>
+        ${b.notes.length ? `<div class="note">${esc(b.notes.join('；'))}</div>` : ''}
       </div>`).join('') + '</div>';
   } catch (e) { $('#m-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
 }
