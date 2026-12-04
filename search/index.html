@@ -199,7 +199,8 @@ function fillMeta() {
   dl('#dl-clients', META.trips.clients); dl('#dl-plates', META.trips.plates); dl('#dl-drivers', META.trips.drivers);
   dl('#dl-vehicles', META.maint.vehicles); dl('#dl-shops', META.maint.shops);
   const pick = (id, arr) => $(`select.pick[data-for="${id}"]`).innerHTML = '<option value="">全部</option>' +
-    (arr || []).slice().sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    (arr || []).slice().sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') +
+    '<option value="__typed__" hidden disabled>（自行輸入）</option>';
   pick('t-plate', META.trips.plates); pick('m-vehicle', META.maint.vehicles); pick('m-shop', META.maint.shops);
   const t = META.trips.updated ? new Date(META.trips.updated).toLocaleString('zh-TW', { hour12: false }) : '尚未更新';
   $('#updated').textContent = `資料每小時自動從 Excel 更新，最近更新：${t}`;
@@ -288,6 +289,7 @@ async function runMaint() {
     });
     const head = `<div class="sum"><div><b>${money(bills.length)}${d.capped ? '+' : ''}</b><span>維修單</span></div><div><b>${money(d.total)}</b><span>金額合計（元，共 ${money(d.count)} 項）</span></div></div>` +
       (d.capped ? `<p class="muted" style="font-size:13px;margin:0 0 10px">項目較多，下面只列出最新的 ${d.rows.length} 項，可縮小條件再查；金額合計是全部的。</p>` : '');
+    bills.sort((x, y) => y.date.localeCompare(x.date) || x.vehicle.localeCompare(y.vehicle, 'zh-Hant'));
     const oneVeh = bills.length > 1 && bills.every(b => b.vehicle === bills[0].vehicle);
     const oneShop = bills.length > 1 && bills.every(b => b.shop === bills[0].shop);
     const same = [oneVeh && bills[0].vehicle && '車輛：' + esc(bills[0].vehicle), oneShop && bills[0].shop && '修理廠：' + esc(bills[0].shop)].filter(Boolean);
@@ -309,9 +311,14 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => switchTab
 document.querySelectorAll('.quick .chip').forEach(c => c.onclick = () => {
   const p = c.closest('.quick').dataset.for; setRange(p, c.dataset.range); p === 't' ? runTrips() : runMaint();
 });
-document.querySelectorAll('select.pick').forEach(sel => sel.onchange = () => {
-  $('#' + sel.dataset.for).value = sel.value; sel.value = '';
-  sel.dataset.for.startsWith('t-') ? runTrips() : runMaint();
+document.querySelectorAll('select.pick').forEach(sel => {
+  const inp = $('#' + sel.dataset.for);
+  const sync = () => { sel.value = [...sel.options].some(o => o.value === inp.value.trim()) ? inp.value.trim() : ''; };
+  sel.onchange = () => { inp.value = sel.value; sel.dataset.for.startsWith('t-') ? runTrips() : runMaint(); };
+  inp.addEventListener('input', sync);
+  inp.addEventListener('change', sync);
+  // 選單打開前先對齊目前的文字，選「全部」或同一個值都會觸發
+  sel.addEventListener('focus', () => { sync(); if (inp.value.trim() && !sel.value) sel.value = '__typed__'; });
 });
 const offChips = p => document.querySelectorAll(`.quick[data-for="${p}"] .chip`).forEach(c => c.classList.remove('on'));
 DateRange.attach($('#t-from'), $('#t-to'), { onChange: () => { offChips('t'); runTrips(); } });
@@ -319,8 +326,8 @@ DateRange.attach($('#m-from'), $('#m-to'), { onChange: () => { offChips('m'); ru
 $('#t-go').onclick = runTrips; $('#m-go').onclick = runMaint;
 ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runTrips(); });
 ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runMaint(); });
-$('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).value = ''); setRange('t', '5'); runTrips(); };
-$('#m-clear').onclick = () => { ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).value = ''); setRange('m', 'year'); runMaint(); };
+$('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).value = ''); document.querySelectorAll('select.pick').forEach(x => x.value = ''); setRange('t', '5'); runTrips(); };
+$('#m-clear').onclick = () => { ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).value = ''); document.querySelectorAll('select.pick').forEach(x => x.value = ''); setRange('m', 'year'); runMaint(); };
 // 自動更新：每分鐘看一下 Excel 是否已重新整理，有新資料就悄悄重查目前分頁
 let lastUpdated = 0, quietBusy = false;
 window.addEventListener('autoupdate:data', async () => {
