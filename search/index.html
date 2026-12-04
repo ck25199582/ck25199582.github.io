@@ -60,6 +60,10 @@ select{height:42px}
 .tbl th:first-child{position:sticky;left:0;z-index:2;background:#f7f8fa}
 .tbl tbody tr{background:#fff}
 .tbl tbody tr:nth-child(even){background:#f9fafb}
+.tbl tbody tr{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tbl tbody tr.on{background:#fff3bf}
+.tbl tbody tr.on td{border-bottom-color:#f0c419}
+.tbl tbody tr.on td:first-child{box-shadow:inset 4px 0 0 #f0a400;font-weight:600}
 .tbl td.wrap{white-space:normal;min-width:120px;color:var(--muted);font-size:13px}
 .num{text-align:right!important}
 table.bill{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
@@ -336,6 +340,12 @@ window.AutoUpdate.refresh = () => {
   if (!PW || !META) return location.reload();
   return (location.hash || '#trips').slice(1) === 'maint' ? runMaint() : runTrips();
 };
+// 點一下該趟變色（再點取消），左右滑動時不會看錯行
+document.getElementById('t-out').addEventListener('click', e => {
+  const tr = e.target.closest('.tbl tbody tr');
+  if (tr) tr.classList.toggle('on');
+});
+
 window.addEventListener('autoupdate:data', async () => {
   if (!PW || !META || quietBusy || $('#loading').style.display === 'flex') return;
   quietBusy = true;
