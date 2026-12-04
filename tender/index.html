@@ -65,7 +65,11 @@ small.mu,.mu{color:var(--muted)}
 label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
 input,select,textarea{width:100%;padding:10px;border:1px solid #cfd3d8;border-radius:8px;font-size:16px;font-family:inherit;background:#fff;color:inherit}
 textarea{min-height:84px;resize:vertical}
-input[type=date]{min-height:44px}
+input,select{min-height:44px;min-width:0;max-width:100%}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;text-align:left;line-height:22px}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-datetime-edit{padding:0}
+.grid2>div>input,.grid2>div>select{width:100%}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid2>div{min-width:0}
 .chk{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
@@ -391,7 +395,7 @@ function tabLogs(t) {
     ${rangeBox(rk)}
     <div class="card" style="padding:4px 14px">${logs.map(l => {
       const d = doc(l.docId); const rs = recsOf(l.docId, l.date);
-      return `<a class="row" href="#/log/${t.id}/${l.docId}/${l.date}"><div class="m"><b>${roc(l.date)} ${esc(l.shift)}</b><span>${esc(d.no)} ${esc(d.title)}${l.content ? ' · ' + esc(l.content.split('\n')[0]) : ''}</span></div><div class="r"><span class="pill s1">${rs.length} 人 ${hoursOf(rs)} 時</span></div></a>`;
+      return `<a class="row" href="#/log/${t.id}/${l.docId}/${l.date}"><div class="m"><b>${roc(l.date)} ${esc(l.shift)}</b><span>${esc(d.no)} ${esc(d.title)}${l.content ? ' · ' + esc(String(l.content).split('\n')[0]) : ''}</span></div><div class="r"><span class="pill s1">${rs.length} 人 ${hoursOf(rs)} 時</span></div></a>`;
     }).join('') || '<div class="empty">還沒有日誌</div>'}</div>`;
 }
 
@@ -448,7 +452,7 @@ function viewDoc(did) {
       ${a.hasAct && a.act !== a.ord ? `<div class="mu" style="font-size:12px;padding:4px">發單金額 ${money(a.ord)}，合計依實作數量計算</div>` : ''}
     </div>
     <h2>日誌與出工（${logs.length} 天 · ${rs.length} 人次 · ${hoursOf(rs)} 工時）</h2>
-    <div class="card" style="padding:4px 14px">${logs.map(l => { const r = recsOf(d.id, l.date); return `<a class="row" href="#/log/${t.id}/${d.id}/${l.date}"><div class="m"><b>${roc(l.date)} ${esc(l.shift)}</b><span>${esc(r.map(x => x.person).join('、')) || '無出工'}${l.content ? ' · ' + esc(l.content.split('\n')[0]) : ''}</span></div><div class="r"><span class="pill s1">${hoursOf(r)} 時</span></div></a>`; }).join('') || '<div class="empty">還沒有日誌</div>'}</div>
+    <div class="card" style="padding:4px 14px">${logs.map(l => { const r = recsOf(d.id, l.date); return `<a class="row" href="#/log/${t.id}/${d.id}/${l.date}"><div class="m"><b>${roc(l.date)} ${esc(l.shift)}</b><span>${esc(r.map(x => x.person).join('、')) || '無出工'}${l.content ? ' · ' + esc(String(l.content).split('\n')[0]) : ''}</span></div><div class="r"><span class="pill s1">${hoursOf(r)} 時</span></div></a>`; }).join('') || '<div class="empty">還沒有日誌</div>'}</div>
     ${(() => { const xs = expOf(t.id).filter(x => x.docId === d.id); return xs.length ? `<h2>支出（${money(sumAmt(xs))}）</h2><div class="card" style="padding:4px 14px">${xs.map(expRow).join('')}</div>` : ''; })()}
     <h2>驗收函</h2>
     <div class="card" style="display:flex;align-items:center;gap:10px"><div style="flex:1;font-size:14px">${d.letterNo ? `已產生 ${esc((D.company || {}).prefix || '')}${esc(d.letterNo)}號` : d.doneDate ? '已完工，可以產生驗收函送出' : '<span class="mu">填完工日後產生</span>'}</div><a class="btn ${d.doneDate && !d.letterNo ? '' : 'sec'}" style="flex:0 0 auto" href="#/letter/${d.id}">${d.letterNo ? '重新產生' : '產生驗收函'}</a></div>
@@ -549,7 +553,7 @@ function viewLog(tid, did, date, kind) {
     const [ds, de] = SHIFTS[shift] || SHIFTS['日間'];
     const people = [...D.people.map(p => p.name)]; Object.keys(crew).forEach(n => { if (!people.includes(n)) people.push(n); });
     const machines = [NO_MACHINE, ...D.machines.map(m => m.name).filter(n => n !== NO_MACHINE)];
-    const safety = log ? log.safety.split('、').filter(Boolean) : [];
+    const safety = log ? String(log.safety || '').split('、').filter(Boolean) : [];
     const opt = (list, v) => list.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('') + (v && !list.includes(v) ? `<option selected>${esc(v)}</option>` : '');
     $('#main').innerHTML = `
       <div class="card">
@@ -792,12 +796,6 @@ window.addEventListener('hashchange', () => {
 // 自動更新：背景抓最新資料（正在填表時不重畫）
 window.AutoUpdate = window.AutoUpdate || {};
 window.AutoUpdate.canReload = () => !dirty;
-// 頁首的更新按鈕：抓最新資料；正在填表時只更新資料、不重畫，填的內容不會不見
-window.AutoUpdate.refresh = async () => {
-  if (!D || !PASSWORD) return location.reload();
-  try { D = await api('getAll'); if (!dirty) { const y = scrollY; render(); scrollTo(0, y); } toast('已更新為最新資料'); }
-  catch (e) { toast(e.message); }
-};
 window.addEventListener('autoupdate:data', async () => {
   if (!D || !PASSWORD) return;
   const r = route()[0]; if (r === 'new' || r === 'edit' || r === 'log' || r === 'quick' || r === 'letter' || r === 'exp' || r === 'expnew') return;
