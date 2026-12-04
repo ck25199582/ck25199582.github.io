@@ -161,13 +161,13 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
     <!-- 車輛管理 -->
     <div id="tab-fleet" class="tab hidden">
       <div class="card">
-        <input id="f-q" placeholder="搜尋車號、類別" autocomplete="off">
+        <input id="f-q" placeholder="搜尋車號" autocomplete="off">
         <div class="quick fchips" id="f-chips">
           <button class="chip on" data-f="on">使用中</button>
           <button class="chip" data-f="stop">停駛</button>
           <button class="chip" data-f="all">全部</button>
         </div>
-        <p class="hint">停駛的車在車號、車輛選單會排到最下面，舊紀錄一樣查得到。</p>
+        <p class="hint">這裡只列大車。停駛的車在車號、車輛選單會排到最下面，舊紀錄一樣查得到；換過車號的車，查新車號也會找到舊車號的紀錄。</p>
       </div>
       <div id="f-out"></div>
     </div>
@@ -288,7 +288,7 @@ function drawFleet() {
   const q = $('#f-q').value.trim().toUpperCase();
   const last = v => (v.lastTrip > v.lastMaint ? v.lastTrip : v.lastMaint) || '';
   let list = (FLEET.list || []).filter(v => fMode === 'all' || (fMode === 'stop') === !!stop[v.vehicle]);
-  if (q) list = list.filter(v => [v.vehicle, v.cat, v.kind].join(' ').toUpperCase().includes(q));
+  if (q) list = list.filter(v => [v.vehicle, ...(v.old || [])].join(' ').toUpperCase().includes(q));
   list.sort((a, b) => (!!stop[a.vehicle] - !!stop[b.vehicle]) || (last(a) < last(b) ? 1 : last(a) > last(b) ? -1 : 0));
   const nOn = (FLEET.list || []).filter(v => !stop[v.vehicle]).length, nOff = (FLEET.list || []).length - nOn;
   $('#f-chips').querySelector('[data-f=on]').textContent = `使用中 ${nOn}`;
@@ -296,12 +296,10 @@ function drawFleet() {
   if (!list.length) return $('#f-out').innerHTML = `<p class="msg">${fMode === 'stop' && !q ? '目前沒有停駛的車' : '找不到符合的車輛'}</p>`;
   $('#f-out').innerHTML = '<div class="list fl">' + list.map(v => {
     const s = stop[v.vehicle];
-    const type = v.cat || v.kind;
     return `<div class="item${s ? ' stop' : ''}">
       <div class="info">
-        <div class="main">${esc(v.vehicle)}${type ? `<span class="tag">${esc(type)}</span>` : ''}</div>
+        <div class="main">${esc(v.vehicle)}${(v.old || []).length ? `<span class="tag">原車號 ${esc(v.old.join('、'))}</span>` : ''}</div>
         <div class="sub"><span class="nw">最後出車 ${v.lastTrip ? esc(v.lastTrip) : '—'}</span>　<span class="nw">最後維修 ${v.lastMaint ? esc(v.lastMaint) : '—'}</span></div>
-        ${s ? `<div class="note">停駛（${esc(s)} 標記）</div>` : ''}
       </div>
       <button class="tog${s ? ' stop' : ''}" data-v="${esc(v.vehicle)}">${s ? '恢復使用' : '設為停駛'}</button>
     </div>`;
@@ -317,7 +315,7 @@ $('#f-out').addEventListener('click', async e => {
   const v = b.dataset.v, toStop = !FLEET.stop[v];
   if (toStop && !confirm(`把 ${v} 標記為停駛？`)) return;
   try {
-    FLEET.stop = await api('setStop', { vehicle: v, stop: toStop });
+    FLEET = await api('setStop', { vehicle: v, stop: toStop });
     META.stop = FLEET.stop; fillMeta(true); drawFleet();
   } catch (err) { alert(err.message); }
 });
