@@ -69,6 +69,7 @@ select{height:42px}
 table.bill{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
 table.bill td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
 table.bill td+td{padding-left:8px;white-space:nowrap}
+#m-cat{-webkit-appearance:none;appearance:none;height:auto;padding-right:44px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center}
 .combo{position:relative}
 .combo input{padding-right:44px}
 .combo::after{content:'';position:absolute;right:15px;top:16px;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);pointer-events:none}
@@ -130,6 +131,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
         <div class="grid">
           <div><label>開始日期</label><input type="date" id="m-from"></div>
           <div><label>結束日期</label><input type="date" id="m-to"></div>
+          <div><label>類別</label><select id="m-cat" aria-label="選擇類別"><option value="">全部</option></select></div>
           <div><label>車輛</label><div class="combo"><input id="m-vehicle" placeholder="全部" autocomplete="off"><select class="pick" data-for="m-vehicle" aria-label="選擇車輛"></select></div></div>
           <div><label>修理廠</label><div class="combo"><input id="m-shop" placeholder="全部" autocomplete="off"><select class="pick" data-for="m-shop" aria-label="選擇修理廠"></select></div></div>
           <div><label>關鍵字</label><input id="m-q" placeholder="例如：機油、輪胎"></div>
@@ -205,9 +207,36 @@ function fillMeta() {
   const pick = (id, arr) => $(`select.pick[data-for="${id}"]`).innerHTML = '<option value="">全部</option>' +
     (arr || []).slice().sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') +
     '<option value="__typed__" hidden disabled>（自行輸入）</option>';
-  pick('t-plate', META.trips.plates); pick('m-vehicle', META.maint.vehicles); pick('m-shop', META.maint.shops);
+  pick('t-plate', META.trips.plates); pick('m-shop', META.maint.shops);
+  const cat = $('#m-cat'), cv = cat.value;
+  cat.innerHTML = '<option value="">全部</option>' + (META.maint.cats || []).filter(Boolean).slice().sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  cat.value = [...cat.options].some(o => o.value === cv) ? cv : '';
+  fillVehicles();
+  VCAT = null; loadVcat();
   const t = META.trips.updated ? new Date(META.trips.updated).toLocaleString('zh-TW', { hour12: false }) : '尚未更新';
   $('#updated').textContent = `資料每小時自動從 Excel 更新，最近更新：${t}`;
+}
+
+// 車輛的類別（從各車資料取得），先選類別時車輛選單只列該類別的車
+let VCAT = null;
+async function loadVcat() {
+  try {
+    // 背景載入，不跳出讀取中畫面
+    const j = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify({ password: PW, action: 'vehicles' }) })).json();
+    if (!j.ok) return;
+    const list = j.data; VCAT = {}; (list || []).forEach(v => { if (v.vehicle) VCAT[v.vehicle] = v.cat || ''; }); fillVehicles(); } catch (e) {}
+}
+function fillVehicles() {
+  const c = $('#m-cat').value;
+  const all = META.maint.vehicles || [];
+  const list = c && VCAT ? all.filter(v => VCAT[v] === c) : all;
+  const sel = $('select.pick[data-for="m-vehicle"]');
+  sel.innerHTML = '<option value="">全部</option>' +
+    list.slice().sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') +
+    '<option value="__typed__" hidden disabled>（自行輸入）</option>';
+  $('#dl-vehicles').innerHTML = list.map(v => `<option value="${esc(v)}">`).join('');
+  const inp = $('#m-vehicle').value.trim();
+  sel.value = list.includes(inp) ? inp : '';
 }
 
 let loaded = {};
@@ -276,7 +305,7 @@ async function runTrips() {
 }
 
 async function runMaint() {
-  const f = { from: $('#m-from').value, to: $('#m-to').value, vehicle: $('#m-vehicle').value.trim(), shop: $('#m-shop').value.trim(), q: $('#m-q').value.trim() };
+  const f = { from: $('#m-from').value, to: $('#m-to').value, cat: $('#m-cat').value, vehicle: $('#m-vehicle').value.trim(), shop: $('#m-shop').value.trim(), q: $('#m-q').value.trim() };
   try {
     const d = await api('maint', { filters: f });
     if (!d.count) return $('#m-out').innerHTML = '<p class="msg">找不到符合的紀錄</p>';
@@ -331,7 +360,14 @@ $('#t-go').onclick = runTrips; $('#m-go').onclick = runMaint;
 ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runTrips(); });
 ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runMaint(); });
 $('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).value = ''); document.querySelectorAll('select.pick').forEach(x => x.value = ''); setRange('t', '5'); runTrips(); };
-$('#m-clear').onclick = () => { ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).value = ''); document.querySelectorAll('select.pick').forEach(x => x.value = ''); setRange('m', 'year'); runMaint(); };
+$('#m-cat').onchange = () => {
+  fillVehicles();
+  // 已選的車不屬於這個類別就清掉
+  const v = $('#m-vehicle').value.trim();
+  if (v && $('#m-cat').value && VCAT && VCAT[v] !== undefined && VCAT[v] !== $('#m-cat').value) { $('#m-vehicle').value = ''; fillVehicles(); }
+  runMaint();
+};
+$('#m-clear').onclick = () => { ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).value = ''); $('#m-cat').value = ''; fillVehicles(); document.querySelectorAll('select.pick').forEach(x => x.value = ''); setRange('m', 'year'); runMaint(); };
 // 自動更新：每分鐘看一下 Excel 是否已重新整理，有新資料就悄悄重查目前分頁
 let lastUpdated = 0, quietBusy = false;
 // 頁首的更新按鈕：重查目前分頁（沒登入就整頁重新載入）
