@@ -64,6 +64,11 @@ select{height:42px}
 table.bill{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
 table.bill td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
 table.bill td+td{padding-left:8px;white-space:nowrap}
+.combo{position:relative}
+.combo input{padding-right:44px}
+.combo::after{content:'';position:absolute;right:15px;top:16px;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);pointer-events:none}
+.combo select.pick{position:absolute;right:0;top:0;width:44px;height:100%;opacity:0;cursor:pointer;padding:0;border:0}
+.same{margin:0 0 10px;font-size:14px;color:var(--pri);font-weight:600}
 .hidden{display:none!important}
 #loading{position:fixed;inset:0;background:rgba(255,255,255,.55);display:none;align-items:center;justify-content:center;z-index:50}
 #loading div{background:#222;color:#fff;padding:10px 18px;border-radius:8px}
@@ -101,7 +106,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
           <div><label>開始日期</label><input type="date" id="t-from"></div>
           <div><label>結束日期</label><input type="date" id="t-to"></div>
           <div><label>客戶</label><input id="t-client" list="dl-clients" placeholder="全部"></div>
-          <div><label>車號</label><input id="t-plate" list="dl-plates" placeholder="全部"></div>
+          <div><label>車號</label><div class="combo"><input id="t-plate" placeholder="全部" autocomplete="off"><select class="pick" data-for="t-plate" aria-label="選擇車號"></select></div></div>
           <div><label>司機</label><input id="t-driver" list="dl-drivers" placeholder="全部"></div>
           <div><label>關鍵字</label><input id="t-q" placeholder="地點、車型、備註"></div>
         </div>
@@ -120,8 +125,8 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
         <div class="grid">
           <div><label>開始日期</label><input type="date" id="m-from"></div>
           <div><label>結束日期</label><input type="date" id="m-to"></div>
-          <div><label>車輛</label><input id="m-vehicle" list="dl-vehicles" placeholder="全部"></div>
-          <div><label>修理廠</label><input id="m-shop" list="dl-shops" placeholder="全部"></div>
+          <div><label>車輛</label><div class="combo"><input id="m-vehicle" placeholder="全部" autocomplete="off"><select class="pick" data-for="m-vehicle" aria-label="選擇車輛"></select></div></div>
+          <div><label>修理廠</label><div class="combo"><input id="m-shop" placeholder="全部" autocomplete="off"><select class="pick" data-for="m-shop" aria-label="選擇修理廠"></select></div></div>
           <div><label>關鍵字</label><input id="m-q" placeholder="例如：機油、輪胎"></div>
         </div>
         <div class="quick" data-for="m">
@@ -192,6 +197,9 @@ function fillMeta() {
   const dl = (id, arr) => $(id).innerHTML = (arr || []).map(v => `<option value="${esc(v)}">`).join('');
   dl('#dl-clients', META.trips.clients); dl('#dl-plates', META.trips.plates); dl('#dl-drivers', META.trips.drivers);
   dl('#dl-vehicles', META.maint.vehicles); dl('#dl-shops', META.maint.shops);
+  const pick = (id, arr) => $(`select.pick[data-for="${id}"]`).innerHTML = '<option value="">全部</option>' +
+    (arr || []).slice().sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  pick('t-plate', META.trips.plates); pick('m-vehicle', META.maint.vehicles); pick('m-shop', META.maint.shops);
   const t = META.trips.updated ? new Date(META.trips.updated).toLocaleString('zh-TW', { hour12: false }) : '尚未更新';
   $('#updated').textContent = `資料每小時自動從 Excel 更新，最近更新：${t}`;
 }
@@ -232,13 +240,32 @@ async function runTrips() {
     if (!d.count) return $('#t-out').innerHTML = '<p class="msg">找不到符合的車趟</p>';
     // [日期, 編號, 客戶, 車型, 起點, 終點, 時間, 車種, 車號, 司機, 金額, 備註, 請款]
     const rows = d.rows.slice().sort((a, b) => (b[0] + b[6]).localeCompare(a[0] + a[6]));
-    $('#t-out').innerHTML = summary(d, '趟數') + `<div class="tbl"><table>
-      <thead><tr><th>日期</th><th>客戶</th><th>車型</th><th>起點</th><th>終點</th><th>車號</th><th>司機</th><th class="num">金額</th><th>請款</th><th>備註</th></tr></thead>
-      <tbody>${rows.map(r => `<tr>
-        <td>${esc(shortDate(r[0]))}</td><td><b>${esc(r[2])}</b></td><td>${esc(r[3])}</td>
-        <td>${esc(r[4])}</td><td>${esc(r[5])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td>
-        <td class="num">${r[10] ? money(r[10]) : ''}</td><td>${esc(r[12])}</td><td class="wrap">${esc(r[11])}</td>
-      </tr>`).join('')}</tbody></table></div>`;
+    const COLS = [
+      { h: '日期', v: r => esc(shortDate(r[0])), keep: true },
+      { h: '客戶', i: 2, v: r => `<b>${esc(r[2])}</b>` },
+      { h: '車型', i: 3, v: r => esc(r[3]) },
+      { h: '起點', i: 4, v: r => esc(r[4]) },
+      { h: '終點', i: 5, v: r => esc(r[5]) },
+      { h: '車號', i: 8, v: r => esc(r[8]) },
+      { h: '司機', i: 9, v: r => esc(r[9]) },
+      { h: '金額', cls: 'num', v: r => r[10] ? money(r[10]) : '', keep: true },
+      { h: '請款', i: 12, v: r => esc(r[12]) },
+      { h: '備註', i: 11, cls: 'wrap', v: r => esc(r[11]) }
+    ];
+    // 篩選後整欄都一樣（例如只查一個車號）就不重複顯示，改寫在表格上方
+    const same = [];
+    const cols = COLS.filter(c => {
+      if (c.keep || rows.length < 2) return true;
+      const v0 = rows[0][c.i];
+      if (!rows.every(r => r[c.i] === v0)) return true;
+      if (v0) same.push(`${c.h}：${esc(v0)}`);
+      return false;
+    });
+    $('#t-out').innerHTML = summary(d, '趟數') +
+      (same.length ? `<p class="same">${same.join('　')}</p>` : '') +
+      `<div class="tbl"><table>
+      <thead><tr>${cols.map(c => `<th${c.cls === 'num' ? ' class="num"' : ''}>${c.h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r => `<tr>${cols.map(c => `<td${c.cls ? ` class="${c.cls}"` : ''}>${c.v(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   } catch (e) { $('#t-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
 }
 
@@ -260,10 +287,13 @@ async function runMaint() {
     });
     const head = `<div class="sum"><div><b>${money(bills.length)}${d.capped ? '+' : ''}</b><span>維修單</span></div><div><b>${money(d.total)}</b><span>金額合計（元，共 ${money(d.count)} 項）</span></div></div>` +
       (d.capped ? `<p class="muted" style="font-size:13px;margin:0 0 10px">項目較多，下面只列出最新的 ${d.rows.length} 項，可縮小條件再查；金額合計是全部的。</p>` : '');
-    $('#m-out').innerHTML = head + '<div class="list">' + bills.map(b => `
+    const oneVeh = bills.length > 1 && bills.every(b => b.vehicle === bills[0].vehicle);
+    const oneShop = bills.length > 1 && bills.every(b => b.shop === bills[0].shop);
+    const same = [oneVeh && bills[0].vehicle && '車輛：' + esc(bills[0].vehicle), oneShop && bills[0].shop && '修理廠：' + esc(bills[0].shop)].filter(Boolean);
+    $('#m-out').innerHTML = head + (same.length ? `<p class="same">${same.join('　')}</p>` : '') + '<div class="list">' + bills.map(b => `
       <div class="item">
-        <div class="top"><span class="main" style="margin:0">${esc(b.vehicle)}</span><span class="amt">$${money(b.total)}</span></div>
-        <div class="date">${esc(b.date)}　${esc(b.shop || '（無修理廠）')}${b.km ? '　里程 ' + money(b.km) : ''}</div>
+        <div class="top"><span class="main" style="margin:0">${oneVeh ? esc(b.date) : esc(b.vehicle)}</span><span class="amt">$${money(b.total)}</span></div>
+        <div class="date">${[!oneVeh && esc(b.date), !oneShop && esc(b.shop || '（無修理廠）'), b.km && '里程 ' + money(b.km)].filter(Boolean).join('　')}</div>
         <table class="bill"><tbody>${b.items.map(r => `<tr><td>${esc(r[3])}</td><td class="muted">${esc(r[4])}</td><td class="num">${r[6] ? money(r[6]) : ''}</td></tr>`).join('')}</tbody></table>
         ${b.notes.length ? `<div class="note">${esc(b.notes.join('；'))}</div>` : ''}
       </div>`).join('') + '</div>';
@@ -277,6 +307,10 @@ $('#logoutBtn').onclick = () => { store.del('ds_pw'); PW = ''; loaded = {}; show
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 document.querySelectorAll('.quick .chip').forEach(c => c.onclick = () => {
   const p = c.closest('.quick').dataset.for; setRange(p, c.dataset.range); p === 't' ? runTrips() : runMaint();
+});
+document.querySelectorAll('select.pick').forEach(sel => sel.onchange = () => {
+  $('#' + sel.dataset.for).value = sel.value; sel.value = '';
+  sel.dataset.for.startsWith('t-') ? runTrips() : runMaint();
 });
 $('#t-go').onclick = runTrips; $('#m-go').onclick = runMaint;
 ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runTrips(); });
