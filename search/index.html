@@ -79,7 +79,7 @@ select{height:42px}
 table.bill{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
 table.bill td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
 table.bill td+td{padding-left:8px;white-space:nowrap}
-#m-cat{-webkit-appearance:none;appearance:none;height:auto;padding-right:44px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center}
+#m-cat,#t-kind{-webkit-appearance:none;appearance:none;height:auto;padding-right:44px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center}
 .combo{position:relative}
 .combo input{padding-right:44px}
 .combo::after{content:'';position:absolute;right:15px;top:16px;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);pointer-events:none}
@@ -123,6 +123,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
           <div><label>開始日期</label><input type="date" id="t-from"></div>
           <div><label>結束日期</label><input type="date" id="t-to"></div>
           <div><label>客戶</label><input id="t-client" list="dl-clients" placeholder="全部"></div>
+          <div><label>車種</label><select id="t-kind" aria-label="選擇車種"><option value="">全部</option><option>大車</option><option>小車</option><option>代叫</option></select></div>
           <div><label>車號</label><div class="combo"><input id="t-plate" placeholder="全部" autocomplete="off"><select class="pick" data-for="t-plate" aria-label="選擇車號"></select></div></div>
           <div><label>司機</label><input id="t-driver" list="dl-drivers" placeholder="全部"></div>
           <div><label>關鍵字</label><input id="t-q" placeholder="地點、車型、備註"></div>
@@ -165,9 +166,9 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
         <div class="quick fchips" id="f-chips">
           <button class="chip on" data-f="on">使用中</button>
           <button class="chip" data-f="stop">停駛</button>
-          <button class="chip" data-f="all">全部</button>
+          <button class="chip" data-f="dai">代叫</button>
         </div>
-        <p class="hint">這裡只列大車。停駛的車在車號、車輛選單會排到最下面，舊紀錄一樣查得到；換過車號的車，查新車號也會找到舊車號的紀錄。</p>
+        <p class="hint">使用中、停駛只列大車；代叫是外叫的車行與司機（近三年）。停駛的車在車號、車輛選單會排到最下面，舊紀錄一樣查得到；換過車號的車，查新車號也會找到舊車號的紀錄。</p>
       </div>
       <div id="f-out"></div>
     </div>
@@ -230,7 +231,7 @@ function fillMeta(keepVcat) {
   dl('#dl-clients', META.trips.clients); dl('#dl-plates', META.trips.plates); dl('#dl-drivers', META.trips.drivers);
   dl('#dl-vehicles', META.maint.vehicles); dl('#dl-shops', META.maint.shops);
   const pick = (id, arr) => $(`select.pick[data-for="${id}"]`).innerHTML = optsHtml(arr);
-  pick('t-plate', META.trips.plates); pick('m-shop', META.maint.shops);
+  fillPlates(); pick('m-shop', META.maint.shops);
   const cat = $('#m-cat'), cv = cat.value;
   cat.innerHTML = '<option value="">全部</option>' + (META.maint.cats || []).filter(Boolean).slice().sort((a, b) => a.localeCompare(b, 'zh-Hant')).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
   cat.value = [...cat.options].some(o => o.value === cv) ? cv : '';
@@ -265,10 +266,24 @@ function optsHtml(arr, isVehicle) {
   const stop = (META && META.stop) || {};
   const sorted = (arr || []).slice().sort((a, b) => a.localeCompare(b, 'zh-Hant'));
   const o = v => `<option value="${esc(v)}">${esc(v)}</option>`;
-  const on = sorted.filter(v => !stop[v]), off = sorted.filter(v => stop[v]);
-  return '<option value="">全部</option>' + on.map(o).join('') +
+  const dai = new Set((META && META.dai) || []);
+  const on = sorted.filter(v => !stop[v] && !dai.has(v)), d = sorted.filter(v => dai.has(v)), off = sorted.filter(v => stop[v] && !dai.has(v));
+  return '<option value="">全部</option>' + (d.length && on.length ? `<optgroup label="自有車">${on.map(o).join('')}</optgroup>` : on.map(o).join('')) +
+    (d.length ? `<optgroup label="代叫">${d.map(o).join('')}</optgroup>` : '') +
     (off.length ? `<optgroup label="停駛">${off.map(o).join('')}</optgroup>` : '') +
     '<option value="__typed__" hidden disabled>（自行輸入）</option>';
+}
+
+// 車號選單：選了車種「代叫」只列代叫，選大車、小車就不列代叫
+function fillPlates() {
+  const k = $('#t-kind').value, dai = new Set(META.dai || []);
+  const all = META.trips.plates || [];
+  const list = k === '代叫' ? all.filter(v => dai.has(v)) : k ? all.filter(v => !dai.has(v)) : all;
+  const sel = $('select.pick[data-for="t-plate"]');
+  sel.innerHTML = optsHtml(list);
+  $('#dl-plates').innerHTML = list.map(v => `<option value="${esc(v)}">`).join('');
+  const inp = $('#t-plate').value.trim();
+  sel.value = list.includes(inp) ? inp : '';
 }
 
 /* 車輛管理：標記停駛 */
@@ -287,21 +302,24 @@ function drawFleet() {
   const stop = FLEET.stop || {};
   const q = $('#f-q').value.trim().toUpperCase();
   const last = v => (v.lastTrip > v.lastMaint ? v.lastTrip : v.lastMaint) || '';
-  let list = (FLEET.list || []).filter(v => fMode === 'all' || (fMode === 'stop') === !!stop[v.vehicle]);
+  const isDai = v => v.type === '代叫';
+  let list = (FLEET.list || []).filter(v => fMode === 'dai' ? isDai(v) : !isDai(v) && (fMode === 'stop') === !!stop[v.vehicle]);
   if (q) list = list.filter(v => [v.vehicle, ...(v.old || [])].join(' ').toUpperCase().includes(q));
   list.sort((a, b) => (!!stop[a.vehicle] - !!stop[b.vehicle]) || (last(a) < last(b) ? 1 : last(a) > last(b) ? -1 : 0));
-  const nOn = (FLEET.list || []).filter(v => !stop[v.vehicle]).length, nOff = (FLEET.list || []).length - nOn;
+  const big = (FLEET.list || []).filter(v => !isDai(v));
+  const nOn = big.filter(v => !stop[v.vehicle]).length, nOff = big.length - nOn, nDai = (FLEET.list || []).length - big.length;
   $('#f-chips').querySelector('[data-f=on]').textContent = `使用中 ${nOn}`;
   $('#f-chips').querySelector('[data-f=stop]').textContent = `停駛 ${nOff}`;
-  if (!list.length) return $('#f-out').innerHTML = `<p class="msg">${fMode === 'stop' && !q ? '目前沒有停駛的車' : '找不到符合的車輛'}</p>`;
+  $('#f-chips').querySelector('[data-f=dai]').textContent = `代叫 ${nDai}`;
+  if (!list.length) return $('#f-out').innerHTML = `<p class="msg">${q ? '找不到符合的車輛' : fMode === 'stop' ? '目前沒有停駛的車' : fMode === 'dai' ? '近三年沒有代叫紀錄' : '找不到符合的車輛'}</p>`;
   $('#f-out').innerHTML = '<div class="list fl">' + list.map(v => {
-    const s = stop[v.vehicle];
+    const s = !isDai(v) && stop[v.vehicle];
     return `<div class="item${s ? ' stop' : ''}">
       <div class="info">
         <div class="main">${esc(v.vehicle)}${(v.old || []).length ? `<span class="tag">原車號 ${esc(v.old.join('、'))}</span>` : ''}</div>
-        <div class="sub"><span class="nw">最後出車 ${v.lastTrip ? esc(v.lastTrip) : '—'}</span>　<span class="nw">最後維修 ${v.lastMaint ? esc(v.lastMaint) : '—'}</span></div>
+        <div class="sub">${isDai(v) ? `<span class="nw">近三年 ${v.trips} 趟</span>　` : ''}<span class="nw">最後出車 ${v.lastTrip ? esc(v.lastTrip) : '—'}</span>${isDai(v) ? '' : `　<span class="nw">最後維修 ${v.lastMaint ? esc(v.lastMaint) : '—'}</span>`}</div>
       </div>
-      <button class="tog${s ? ' stop' : ''}" data-v="${esc(v.vehicle)}">${s ? '恢復使用' : '設為停駛'}</button>
+      ${isDai(v) ? '' : `<button class="tog${s ? ' stop' : ''}" data-v="${esc(v.vehicle)}">${s ? '恢復使用' : '設為停駛'}</button>`}
     </div>`;
   }).join('') + '</div>';
 }
@@ -351,7 +369,7 @@ function summary(d, unit) {
 const shortDate = d => d.slice(0, 4) === String(new Date().getFullYear()) ? d.slice(5).replace('-', '/') : d.replace(/-/g, '/');
 
 async function runTrips() {
-  const f = { from: $('#t-from').value, to: $('#t-to').value, client: $('#t-client').value.trim(), plate: $('#t-plate').value.trim(), driver: $('#t-driver').value.trim(), q: $('#t-q').value.trim() };
+  const f = { from: $('#t-from').value, to: $('#t-to').value, kind: $('#t-kind').value, client: $('#t-client').value.trim(), plate: $('#t-plate').value.trim(), driver: $('#t-driver').value.trim(), q: $('#t-q').value.trim() };
   try {
     const d = await api('trips', { filters: f });
     if (!d.count) return $('#t-out').innerHTML = '<p class="msg">找不到符合的車趟</p>';
@@ -441,7 +459,8 @@ DateRange.attach($('#m-from'), $('#m-to'), { onChange: () => { offChips('m'); ru
 $('#t-go').onclick = runTrips; $('#m-go').onclick = runMaint;
 ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runTrips(); });
 ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runMaint(); });
-$('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).value = ''); document.querySelectorAll('select.pick').forEach(x => x.value = ''); setRange('t', '5'); runTrips(); };
+$('#t-kind').onchange = () => { fillPlates(); const p = $('#t-plate').value.trim(), dai = (META.dai || []).includes(p), k = $('#t-kind').value; if (p && k && (k === '代叫') !== dai) $('#t-plate').value = ''; fillPlates(); runTrips(); };
+$('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).value = ''); $('#t-kind').value = ''; fillPlates(); document.querySelectorAll('select.pick').forEach(x => x.value = ''); setRange('t', '5'); runTrips(); };
 $('#m-cat').onchange = () => {
   fillVehicles();
   // 已選的車不屬於這個類別就清掉
