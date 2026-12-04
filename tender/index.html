@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>標案管理（設計稿）</title>
+<meta name="theme-color" content="#2f4b8f">
+<link rel="icon" href="data:image/png;base64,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">
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--text:#1f2328;--muted:#6b7280;--line:#e3e5e8;--pri:#2f4b8f;--acc:#4ea3d3;--pri-soft:#e6eef9;--ok:#1f7a45;--ok-soft:#e3f4ea;--warn:#a16207;--warn-soft:#fef3c7;--bad:#b42318;--bad-soft:#fee4e2}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+header{background:var(--pri);border-bottom:3px solid var(--acc);color:#fff;padding:10px 14px;position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px}
+header img{width:30px;height:30px;border-radius:7px;background:#fff;padding:2px}
+header .t{flex:1;min-width:0}
+header b{display:block;font-size:16px}
+header small{display:block;font-size:12px;opacity:.85}
+header a{color:#fff;text-decoration:none;font-size:22px;line-height:1}
+.demo{background:var(--warn-soft);color:var(--warn);font-size:12px;text-align:center;padding:5px}
+main{max-width:560px;margin:0 auto;padding:12px 12px 80px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:13px;color:var(--muted);margin:16px 4px 8px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi span{display:block;font-size:12px;color:var(--muted)}
+.kpi b{display:block;font-size:17px;margin-top:2px;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:#e4e7eb;border-radius:99px;overflow:hidden;position:relative;margin-top:6px}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
+.alert{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;margin-bottom:8px;font-size:14px;text-decoration:none;color:inherit}
+.alert.bad{background:var(--bad-soft)}.alert.warn{background:var(--warn-soft)}
+.alert em{font-style:normal;font-weight:700}
+a.row{display:flex;align-items:center;gap:10px;padding:12px 2px;border-top:1px solid var(--line);text-decoration:none;color:inherit}
+a.row:first-child{border-top:0}
+.row .m{flex:1;min-width:0}
+.row .m b{display:block}
+.row .m span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.amt{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;font-size:14px}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.s0{background:#e4e7eb;color:#374151}.s1{background:var(--pri-soft);color:var(--pri)}.s2{background:var(--warn-soft);color:var(--warn)}.s3{background:var(--ok-soft);color:var(--ok)}
+.steps{display:flex;margin:4px 0 6px}
+.steps div{flex:1;text-align:center;font-size:12px;color:var(--muted);position:relative;padding-top:22px}
+.steps div:before{content:"";position:absolute;top:6px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#d1d5db;z-index:1}
+.steps div:after{content:"";position:absolute;top:11px;left:-50%;width:100%;height:2px;background:#d1d5db}
+.steps div:first-child:after{display:none}
+.steps .done{color:var(--text)}.steps .done:before,.steps .done:after{background:var(--pri)}
+.steps .now{color:var(--pri);font-weight:700}.steps .now:before{background:#fff;border:3px solid var(--pri);width:14px;height:14px;margin-left:-7px;top:5px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:14px}
+dt{color:var(--muted)}dd{margin:0}
+dd .late{color:var(--bad);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-weight:600;color:var(--muted);text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{flex:1;padding:12px;border-radius:9px;border:1px solid var(--pri);background:var(--pri);color:#fff;font-size:15px;text-align:center;text-decoration:none;font-family:inherit}
+.btn.sec{background:#fff;color:var(--pri)}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.photos div{aspect-ratio:1;border-radius:8px;background:#e4e7eb;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:12px;color:var(--muted)}
+.photos b{font-size:18px;color:var(--text)}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+input,select{width:100%;padding:10px;border:1px solid #cfd3d8;border-radius:8px;font-size:16px;font-family:inherit;background:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.chk input{width:20px;height:20px;flex:none}
+.chk .m{flex:1}.chk .m span{display:block;font-size:12px;color:var(--muted)}
+.chk input.q{width:80px;padding:6px;font-size:15px;text-align:right}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:10px 0 8px;font-size:12px;color:var(--muted);text-decoration:none}
+nav a.on{color:var(--pri);font-weight:700}
+nav a svg{display:block;margin:0 auto 2px;width:22px;height:22px}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.seg{display:flex;gap:4px;background:#e4e7eb;padding:4px;margin:0}
+.seg a{flex:1;text-align:center;padding:8px;border-radius:8px;font-size:14px;color:var(--muted);text-decoration:none}
+.seg a.on{background:#fff;color:var(--pri);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.view{display:none}.view.on{display:block}
+</style>
+</head>
+<body>
+<header><img src="data:image/png;base64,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" alt=""><div class="t"><b>標案管理</b><small id="sub">營區設施林綠化 EN16008P</small></div><a href="#v-list" title="標案列表" style="font-size:15px;border:1px solid rgba(255,255,255,.6);border-radius:6px;padding:4px 8px">全部標案</a></header>
+<div class="demo">試用版：單據與金額皆為範例資料 · 營區內不拍照，系統不放照片</div>
+<main>
+
+
+<!-- 標案列表 -->
+<section class="view" id="v-list">
+  <div class="card" style="padding:10px"><input placeholder="🔍 搜尋單據、人員、水溝號碼、日期…" style="border:0;background:#f3f4f6"></div>
+  <div class="btns" style="margin-bottom:12px"><a class="btn" href="#v-quick" style="font-size:17px;padding:16px">＋ 快速記錄</a></div>
+  <h2>進行中的標案</h2>
+  <div class="card" style="padding:4px 14px">
+    <a class="row" href="#v-home"><div class="m"><b>營區設施林綠化</b><span>EN16008P · 空軍第二聯隊 · 至 116/12/15</span></div><div><span class="pill s2">2 張施工中</span></div></a>
+    <a class="row" href="#v-dhome"><div class="m"><b>排水溝淤泥暨廢棄物清運（116 年）</b><span>EN15003P007 · 空軍第二聯隊 · 至 116/11/30</span></div><div><span class="pill s0">1 張待回覆</span></div></a>
+  </div>
+  <div style="font-size:13px;color:var(--muted);padding:4px 6px 12px;line-height:1.7">新標案：把契約的品項、單價和期限規則交給 AI 產生一份設定檔，上傳後就會出現在這裡，不用改程式。完成的標案可以封存，不再顯示。</div>
+</section>
+
+<!-- 快速記錄 -->
+<section class="view" id="v-quick">
+  <div class="card">
+    <b style="font-size:17px">快速記錄</b>
+    <label>標案</label><select><option>營區設施林綠化</option><option>排水溝清運（116 年）</option></select>
+    <label>單據</label><select><option>116-03 行政區割草、收草（施工中）</option><option>116-02 場面割草（日）</option></select>
+    <label>今天做了什麼</label><input placeholder="例如：行政區 A3 割草完成">
+    <label>出工人員</label>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill s1" style="padding:8px 12px;font-size:14px">✓ 陳大明</span><span class="pill s1" style="padding:8px 12px;font-size:14px">✓ 林志強</span><span class="pill s0" style="padding:8px 12px;font-size:14px">黃建華</span><span class="pill s0" style="padding:8px 12px;font-size:14px">張家豪</span></div>
+    <div style="font-size:12px;color:var(--muted);margin-top:8px">日期、時段自動帶今天與標準班；細節之後可補</div>
+  </div>
+  <div class="btns"><a class="btn" href="#v-list">儲存</a></div>
+</section>
+
+<!-- 總覽 -->
+<section class="view" id="v-home">
+  <div class="kpis">
+    <div class="kpi"><span>預估總額</span><b>決標後填入</b></div>
+    <div class="kpi"><span>已通知</span><b>—</b></div>
+    <div class="kpi"><span>已驗收</span><b>—</b></div>
+  </div>
+  <div class="card" style="margin-top:8px;padding:10px 14px">
+    <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted)"><span>契約期間 116/1/1 – 116/12/15</span><span></span></div>
+    <div class="bar"><i style="width:19.5%;background:#bcd3ee"></i><i style="width:9.5%;background:var(--pri)"></i></div>
+  </div>
+  <h2>需要處理</h2>
+  <a class="alert bad" href="#v-new"><span>⏰</span><div><em>116-04 回覆期限明天</em>（3/20）<br><span style="font-size:12px">收到通知單 3 日內用印回傳</span></div></a>
+  <a class="alert warn" href="#v-detail"><span>📋</span><div><em>116-02 報驗剩 2 天</em>（3/22）<br><span style="font-size:12px">完工後 7 日內送報驗資料</span></div></a>
+  <h2>維護通知單</h2>
+  <div class="card" style="padding:4px 14px">
+    <a class="row" href="#v-new"><div class="m"><b>116-04 場面割草（夜）</b><span>3/17 通知 · 緊急維護</span></div><div><div class="amt">—</div><span class="pill s0">已通知</span></div></a>
+    <a class="row" href="#v-detail"><div class="m"><b>116-03 行政區割草、收草</b><span>3/10 進場 · 4/8 應完工</span></div><div><div class="amt">—</div><span class="pill s2">施工中</span></div></a>
+    <a class="row" href="#v-detail"><div class="m"><b>116-02 場面割草（日）</b><span>3/15 完工 · 3/22 前報驗</span></div><div><div class="amt">—</div><span class="pill s2">施工中</span></div></a>
+    <a class="row" href="#v-detail"><div class="m"><b>116-01 東、西機堡區割草</b><span>2/27 驗收合格</span></div><div><div class="amt">—</div><span class="pill s3">已驗收</span></div></a>
+  </div>
+  <div class="btns"><a class="btn" href="#v-new">＋ 新增通知單</a></div>
+</section>
+
+<!-- 通知單詳細 -->
+<section class="view" id="v-detail">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">116-02 場面割草（日）</b><span class="pill s2">施工中</span></div>
+    <div class="steps"><div class="done">已通知</div><div class="done">已回覆</div><div class="now">施工中</div><div>已驗收</div></div>
+    <dl>
+      <dt>發工日</dt><dd>116/2/10（一般維護）</dd>
+      <dt>回傳</dt><dd>2/11 已用印回傳</dd>
+      <dt>進場 / 完工</dt><dd>2/14 進場 · 應完工 3/15（30 日）</dd>
+      <dt>實際完工</dt><dd>3/15</dd>
+      <dt>報驗期限</dt><dd><span class="late">3/22（剩 2 天）</span></dd>
+    </dl>
+  </div>
+  <h2>品項（依實際面積計價）</h2>
+  <div class="card" style="padding:6px 12px">
+    <table><tr><th>項次 品名</th><th class="n">通知</th><th class="n">實作</th><th class="n">金額</th></tr>
+    <tr><td>9 場面割草（日）<br><small style="color:var(--muted)">公頃</small></td><td class="n">100</td><td class="n">96.5</td><td class="n">—</td></tr>
+    <tr><td><b>合計</b></td><td></td><td></td><td class="n"><b>—</b></td></tr></table>
+  </div>
+  <h2>報驗資料</h2>
+  <div class="card">
+    <div style="font-size:14px;line-height:2">維護通知單（已用印） <span class="pill s3">齊</span><br>監工日誌 <b>14</b> 天 <span class="pill s3">齊</span><br>出工紀錄 <b>212</b> 工時（來自機具人員登記系統）</div>
+  </div>
+  <div class="btns"><a class="btn sec" href="#v-log">＋ 今日日誌</a><a class="btn" href="#v-home">送出報驗</a></div>
+</section>
+
+<!-- 新增通知單 -->
+<section class="view" id="v-new">
+  <div class="card">
+    <div class="grid2">
+      <div><label>維護單編號</label><input value="116-04"></div>
+      <div><label>類別</label><select><option>緊急維護</option><option>一般維護</option></select></div>
+      <div><label>發工日</label><input type="date" value="2027-03-17"></div>
+      <div><label>應進場日</label><input type="date" value="2027-03-20"></div>
+    </div>
+    <div style="font-size:13px;color:var(--muted);margin-top:8px">自動計算：回覆期限 3/20 · 應完工 4/18（30 日）</div>
+  </div>
+  <h2>勾選品項、輸入數量</h2>
+  <div class="card" style="padding:2px 14px">
+    <div class="chk"><input type="checkbox"><div class="m">1 行政區割草<span>公頃 · 剩 341</span></div><input class="q" placeholder="0"></div>
+    <div class="chk"><input type="checkbox"><div class="m">2 行政區收草<span>公頃 · 剩 190</span></div><input class="q" placeholder="0"></div>
+    <div class="chk"><input type="checkbox"><div class="m">9 場面割草（日）<span>公頃 · 剩 605</span></div><input class="q" placeholder="0"></div>
+    <div class="chk"><input type="checkbox" checked><div class="m">10 場面割草（夜）<span>公頃 · 剩 345</span></div><input class="q" value="50"></div>
+    <div class="chk"><input type="checkbox"><div class="m">8 草球清運<span>顆 · 剩 40</span></div><input class="q" placeholder="0"></div>
+    <div style="font-size:13px;color:var(--muted);padding:8px 0">⋯ 共 19 項</div>
+  </div>
+  <div class="card" style="display:flex;justify-content:space-between"><span>本單金額</span><b>—</b></div>
+  <div class="btns"><a class="btn" href="#v-home">儲存通知單</a></div>
+</section>
+
+<!-- 施工日誌 -->
+<section class="view" id="v-log">
+  <div class="card">
+    <b>116-02 場面割草（日）· 3/15 監工日誌</b>
+    <div class="grid2">
+      <div><label>天氣（上午／下午）</label><input value="晴／晴"></div>
+      <div><label>時段</label><select><option>日間 07–17</option><option>夜間 18–05</option></select></div>
+      <div><label>割草區域編號</label><input value="場面 B3、B4"></div>
+      <div><label>收草區域編號</label><input value="場面 B2"></div>
+    </div>
+    <label>安全查核</label>
+    <div style="font-size:14px;line-height:1.9">☑ 護目鏡、圍裙 ☑ 割草車簽證 ☑ 收草車簽證 ☑ 勤前教育</div>
+  </div>
+  <h2>出工人員（員工名單與機具人員登記系統同一份）</h2>
+  <div class="card" style="padding:2px 14px">
+    <div class="chk"><input type="checkbox" checked><div class="m">陳大明<span>割草車 1 號</span></div><span class="pill s1">07:00–17:00</span></div>
+    <div class="chk"><input type="checkbox" checked><div class="m">林志強<span>割草車 2 號</span></div><span class="pill s1">07:00–17:00</span></div>
+    <div class="chk"><input type="checkbox" checked><div class="m">黃建華<span>收草車</span></div><span class="pill s1">07:00–17:00</span></div>
+    <div class="chk"><input type="checkbox"><div class="m">張家豪<span>未出工</span></div></div>
+    <div style="font-size:13px;color:var(--muted);padding:10px 0">勾選即出工；點人名可改機具與時間。這份名單和<b>機具人員登記系統</b>讀寫同一張工時表：這裡勾的會出現在那邊，那邊登記並選了這張單據的也會出現在這裡，同一筆不會重複。</div>
+  </div>
+  <div class="btns"><a class="btn" href="#v-detail">儲存日誌</a></div>
+</section>
+
+<!-- 品項進度 -->
+<section class="view" id="v-items">
+  <div class="legend"><span><i style="background:var(--pri)"></i>已驗收</span><span><i style="background:#bcd3ee"></i>已通知</span><span><i style="background:#e4e7eb"></i>預估數量</span></div>
+  <div class="card" id="items"></div>
+</section>
+
+
+<!-- 水溝案 總覽 -->
+<section class="view" id="v-dhome">
+  <div class="kpis">
+    <div class="kpi"><span>116 年已訂購</span><b>13.9 萬</b></div>
+    <div class="kpi"><span>已驗收</span><b>4.7 萬</b></div>
+    <div class="kpi"><span>訂購單</span><b>3 張</b></div>
+  </div>
+  <div class="card" style="margin-top:8px;padding:10px 14px;font-size:12px;color:var(--muted)">只管理 116 年（116/1/1 – 116/11/30）；115 年已結案不列入</div>
+  <h2>需要處理</h2>
+  <a class="alert bad" href="#v-ddetail"><span>⏰</span><div><em>116-水03 回覆期限後天</em>（4/9）<br><span style="font-size:12px">收到訂購單 3 日內蓋章回傳</span></div></a>
+  <h2>訂購單</h2>
+  <div class="card" style="padding:4px 14px">
+    <a class="row" href="#v-ddetail"><div class="m"><b>116-水03 閘門口清理、廢棄物清運</b><span>4/6 訂購 · 3 項</span></div><div><div class="amt">$30,000</div><span class="pill s0">已訂購</span></div></a>
+    <a class="row" href="#v-ddetail"><div class="m"><b>116-水02 9、11、13 號水溝</b><span>3/20 回覆 · 應完工 3/27</span></div><div><div class="amt">$62,000</div><span class="pill s2">施工中</span></div></a>
+    <a class="row" href="#v-ddetail"><div class="m"><b>116-水01 2、10、14、17 號水溝</b><span>3/5 驗收合格</span></div><div><div class="amt">$47,000</div><span class="pill s3">已驗收</span></div></a>
+  </div>
+  <div class="btns"><a class="btn" href="#v-ddetail">＋ 新增訂購單</a></div>
+</section>
+
+<!-- 水溝案 訂購單 -->
+<section class="view" id="v-ddetail">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">116-水02 9、11、13 號水溝</b><span class="pill s2">施工中</span></div>
+    <div class="steps"><div class="done">已訂購</div><div class="done">已回覆</div><div class="now">施工中</div><div>已驗收</div></div>
+    <dl>
+      <dt>訂購日</dt><dd>116/3/18</dd>
+      <dt>回傳</dt><dd>3/20 已蓋章回傳（期限 3/21）</dd>
+      <dt>施工時長</dt><dd>6 日 · 應完工 3/27</dd>
+    </dl>
+  </div>
+  <h2>品項（每條水溝每次固定價）</h2>
+  <div class="card" style="padding:2px 14px">
+    <div class="chk"><input type="checkbox" checked><div class="m">9 號排水溝淤泥及垃圾清運<span>次 · $20,000</span></div><span class="amt">$20,000</span></div>
+    <div class="chk"><input type="checkbox" checked><div class="m">11 號排水溝淤泥及垃圾清運<span>次 · $22,000</span></div><span class="amt">$22,000</span></div>
+    <div class="chk"><input type="checkbox" checked><div class="m">13 號排水溝淤泥及垃圾清運<span>次 · $20,000</span></div><span class="amt">$20,000</span></div>
+    <div class="chk" style="font-weight:700"><div class="m">合計</div><span class="amt">$62,000</span></div>
+  </div>
+  <h2>驗收要附</h2>
+  <div class="card">
+    <div style="font-size:14px;line-height:2">訂購單（已蓋章） <span class="pill s3">齊</span><br>施工日誌 <b>3</b> 天 <span class="pill s3">齊</span><br>保險證明 <span class="pill s3">已備妥</span><br>出工紀錄 <b>54</b> 工時（來自機具人員登記系統）</div>
+  </div>
+  <div class="btns"><a class="btn sec" href="#v-dlog">＋ 今日日誌</a><a class="btn" href="#v-dhome">標記完工</a></div>
+</section>
+
+<!-- 水溝案 日誌 -->
+<section class="view" id="v-dlog">
+  <div class="card">
+    <b>116-水02 · 3/23 施工日誌</b>
+    <table style="margin-top:8px"><tr><th>區域編號</th><th>項目</th><th>施工情況</th></tr>
+    <tr><td>9 號水溝</td><td>A 清理</td><td>完成 80%</td></tr>
+    <tr><td>9 號水溝</td><td>C 清運出營</td><td>2 車</td></tr>
+    <tr><td>11 號水溝</td><td>A 清理</td><td>完成</td></tr></table>
+    <div style="font-size:12px;color:var(--muted);margin-top:8px">項目：A 清理水溝　B 指定地點暫置　C 清運至營區外</div>
+  </div>
+  <h2>出工人員（員工名單與機具人員登記系統同一份）</h2>
+  <div class="card" style="padding:2px 14px">
+    <div class="chk"><input type="checkbox" checked><div class="m">陳大明<span>怪手 PC200</span></div><span class="pill s1">07:00–17:00</span></div>
+    <div class="chk"><input type="checkbox" checked><div class="m">林志強<span>傾卸車</span></div><span class="pill s1">07:00–17:00</span></div>
+    <div class="chk"><input type="checkbox" checked><div class="m">黃建華<span>無（粗工）</span></div><span class="pill s1">07:00–17:00</span></div>
+    <div class="chk"><input type="checkbox"><div class="m">張家豪<span>未出工</span></div></div>
+    <div style="font-size:13px;color:var(--muted);padding:10px 0">勾選即出工；點人名可改機具與時間。這份名單和<b>機具人員登記系統</b>讀寫同一張工時表：這裡勾的會出現在那邊，那邊登記並選了這張單據的也會出現在這裡，同一筆不會重複。</div>
+  </div>
+  <div class="btns"><a class="btn" href="#v-ddetail">儲存日誌</a></div>
+</section>
+
+<!-- 水溝案 品項 -->
+<section class="view" id="v-ditems">
+  <div class="card" id="ditems"></div>
+</section>
+</main>
+<nav>
+  <a href="#v-home" data-v="v-home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9H3z"/></svg>總覽</a>
+  <a href="#v-detail" data-v="v-detail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>通知單</a>
+  <a href="#v-log" data-v="v-log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M6 16l9-9 3 3-9 9H6z"/></svg>日誌</a>
+  <a href="#v-items" data-v="v-items"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>品項進度</a>
+</nav>
+<script>
+const items=[[1,'行政區割草','公頃',401,60,40],[2,'行政區收草','公頃',220,30,20],[3,'高空樹木修剪','顆',84,0,0],[4,'圍籬樹木修剪','平方公尺',6,0,0],[5,'防砲陣地割草','次',5,1,1],[6,'龍柏修剪','顆',5,0,0],[7,'西區場中割草','次',6,1,0],[8,'草球清運','顆',40,0,0],[9,'場面割草（日）','公頃',705,100,0],[10,'場面割草（夜）','公頃',345,50,0],[11,'主跑道兩側收草','次',2,0,0],[12,'東機堡區割草','次',5,6,6],[13,'西機堡區割草','次',5,5,5],[14,'畸零地割草','公頃',10,0,0],[15,'怪手整地','公頃',6,0,0],[16,'樹木清除','顆',10,0,0],[17,'庫儲區割草','次',9,0,0],[18,'庫儲區收草','次',5,0,0],[19,'庫儲樹木修剪','顆',142,0,0]];
+document.getElementById('items').innerHTML=items.map(([n,name,u,est,ord,acc])=>{const o=Math.min(100,ord/est*100),a=Math.min(100,acc/est*100),over=ord>est;return `<div style="padding:8px 0;border-top:${n>1?'1px solid var(--line)':'0'}"><div style="display:flex;justify-content:space-between;font-size:14px"><span>${n} ${name}</span><span style="font-variant-numeric:tabular-nums;color:${over?'var(--bad)':'var(--muted)'};font-size:12px">${ord} / ${est} ${u}${over?' 超出預估':''}</span></div><div class="bar"><i style="width:${o}%;background:#bcd3ee"></i><i style="width:${a}%;background:var(--pri)"></i></div></div>`}).join('');
+const drains=[[1,7300,0],[2,7500,1],[3,11600,0],[4,3150,0],[5,4000,0],[6,3150,0],[7,3000,0],[8,8000,0],[9,20000,1],[10,8900,1],[11,22000,1],[12,20000,0],[13,20000,1],[14,7100,1],[15,12000,0],[16,5000,0],[17,23500,1]];
+const extra=[[18,'3 號水溝閘門口清理',8000,1],[19,'5 號水溝閘門口清理',4000,1],[20,'廢棄物清運',18000,1]];
+document.getElementById('ditems').innerHTML='<div style="font-size:12px;color:var(--muted);margin-bottom:6px">116 年各品項已訂購次數</div><table><tr><th>項次 品名</th><th class="n">單價</th><th class="n">116 年次數</th></tr>'+drains.map(([n,p,c])=>`<tr><td>${n} 號排水溝清運</td><td class="n">$${p.toLocaleString()}</td><td class="n">${c||'–'}</td></tr>`).join('')+extra.map(([n,name,p,c])=>`<tr><td>${n} ${name}</td><td class="n">$${p.toLocaleString()}</td><td class="n">${c}</td></tr>`).join('')+'</table>';
+const NAV={g:['v-home','v-detail','v-log','v-items'],d:['v-dhome','v-ddetail','v-dlog','v-ditems']};
+function show(){const id=(location.hash||'#v-list').slice(1);const d=id.startsWith('v-d');const top=id==='v-list'||id==='v-quick';document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===id));document.getElementById('sub').textContent=top?'正國機械工程':(d?'排水溝淤泥暨廢棄物清運 EN15003P007':'營區設施林綠化 EN16008P');document.querySelector('nav').style.display=top?'none':'flex';const ids=NAV[d?'d':'g'];document.querySelectorAll('nav a').forEach((a,i)=>{a.href='#'+ids[i];a.classList.toggle('on',ids[i]===id||(id==='v-new'&&i===0))});document.querySelector('nav a:nth-child(2)').lastChild.textContent=d?'訂購單':'通知單';window.scrollTo(0,0)}
+addEventListener('hashchange',show);show();
+</script>
+</body>
+</html>
