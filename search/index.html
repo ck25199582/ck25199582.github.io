@@ -107,11 +107,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
           <div><label>關鍵字</label><input id="t-q" placeholder="地點、車型、備註"></div>
         </div>
         <div class="quick" data-for="t">
-          <button class="chip" data-range="month">本月</button>
-          <button class="chip" data-range="lastmonth">上月</button>
-          <button class="chip" data-range="30">近30天</button>
-          <button class="chip" data-range="year">今年</button>
-          <button class="chip" data-range="all">全部（2012起）</button>
+          <button class="chip" data-range="5">最近5天</button>
         </div>
         <div class="row" style="margin-top:12px"><button class="btn" id="t-go">查詢</button><button class="btn sec" id="t-clear">清除條件</button></div>
       </div>
@@ -216,7 +212,7 @@ function switchTab(tab) {
   history.replaceState(null, '', '#' + tab);
   if (loaded[tab]) return;
   loaded[tab] = true;
-  if (tab === 'trips') { setRange('t', '30'); runTrips(); }
+  if (tab === 'trips') { setRange('t', '5'); runTrips(); }
   if (tab === 'maint') { setRange('m', 'year'); runMaint(); }
   if (tab === 'veh') runVeh();
 }
@@ -226,7 +222,7 @@ function setRange(p, r) {
   const now = new Date(); let f = '', t = '';
   if (r === 'month') { f = ymd(new Date(now.getFullYear(), now.getMonth(), 1)); t = ymd(now); }
   if (r === 'lastmonth') { f = ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)); t = ymd(new Date(now.getFullYear(), now.getMonth(), 0)); }
-  if (r === '30') { f = ymd(new Date(now.getTime() - 29 * 864e5)); t = ymd(now); }
+  if (r === '5') { f = ymd(new Date(now.getTime() - 4 * 864e5)); t = ymd(now); }
   if (r === 'year') { f = now.getFullYear() + '-01-01'; t = ymd(now); }
   $(`#${p}-from`).value = f; $(`#${p}-to`).value = t;
   document.querySelectorAll(`.quick[data-for="${p}"] .chip`).forEach(c => c.classList.toggle('on', c.dataset.range === r));
@@ -247,11 +243,11 @@ async function runTrips() {
     // [日期, 編號, 客戶, 車型, 起點, 終點, 時間, 車種, 車號, 司機, 金額, 備註, 請款]
     const rows = d.rows.slice().sort((a, b) => (b[0] + b[6]).localeCompare(a[0] + a[6]));
     $('#t-out').innerHTML = summary(d, '趟數') + `<div class="tbl"><table>
-      <thead><tr><th>日期</th><th>時間</th><th>客戶</th><th>車型</th><th>起點</th><th>終點</th><th>車號</th><th>司機</th><th class="num">金額</th><th>請款</th><th>備註</th><th>編號</th></tr></thead>
+      <thead><tr><th>日期</th><th>客戶</th><th>車型</th><th>起點</th><th>終點</th><th>車號</th><th>司機</th><th class="num">金額</th><th>請款</th><th>備註</th></tr></thead>
       <tbody>${rows.map(r => `<tr>
-        <td>${esc(shortDate(r[0]))}</td><td>${esc(r[6])}</td><td><b>${esc(r[2])}</b></td><td>${esc(r[3])}</td>
+        <td>${esc(shortDate(r[0]))}</td><td><b>${esc(r[2])}</b></td><td>${esc(r[3])}</td>
         <td>${esc(r[4])}</td><td>${esc(r[5])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td>
-        <td class="num">${r[10] ? money(r[10]) : ''}</td><td>${esc(r[12])}</td><td class="wrap">${esc(r[11])}</td><td class="muted">${esc(r[1])}</td>
+        <td class="num">${r[10] ? money(r[10]) : ''}</td><td>${esc(r[12])}</td><td class="wrap">${esc(r[11])}</td>
       </tr>`).join('')}</tbody></table></div>`;
   } catch (e) { $('#t-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
 }
@@ -312,7 +308,7 @@ document.querySelectorAll('.quick .chip').forEach(c => c.onclick = () => {
 $('#t-go').onclick = runTrips; $('#m-go').onclick = runMaint;
 ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runTrips(); });
 ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runMaint(); });
-$('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).value = ''); setRange('t', '30'); runTrips(); };
+$('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).value = ''); setRange('t', '5'); runTrips(); };
 $('#m-clear').onclick = () => { ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).value = ''); $('#m-cat').value = ''; setRange('m', 'year'); runMaint(); };
 $('#v-cat').onchange = drawVeh; $('#v-q').oninput = drawVeh;
 $('#v-out').onclick = e => {
