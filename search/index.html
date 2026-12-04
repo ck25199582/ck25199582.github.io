@@ -92,7 +92,6 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
   <nav>
     <button data-tab="trips">車趟查詢</button>
     <button data-tab="maint">維修保養</button>
-    <button data-tab="veh">各車總覽</button>
   </nav>
   <main>
     <!-- 車趟查詢 -->
@@ -135,11 +134,6 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
       <div id="m-out"></div>
     </div>
 
-    <!-- 各車總覽 -->
-    <div id="tab-veh" class="tab hidden">
-      <div class="card"><div class="grid"><div><label>類別</label><select id="v-cat"><option value="">全部</option></select></div><div><label>找車輛</label><input id="v-q" placeholder="車號"></div></div></div>
-      <div id="v-out"></div>
-    </div>
     <p class="foot" id="updated"></p>
   </main>
 </section>
@@ -190,15 +184,13 @@ async function start() {
   lastUpdated = Math.max(META.trips.updated || 0, META.maint.updated || 0);
   fillMeta();
   const tab = (location.hash || '#trips').slice(1);
-  switchTab(['trips', 'maint', 'veh'].includes(tab) ? tab : 'trips');
+  switchTab(['trips', 'maint'].includes(tab) ? tab : 'trips');
 }
 
 function fillMeta() {
   const dl = (id, arr) => $(id).innerHTML = (arr || []).map(v => `<option value="${esc(v)}">`).join('');
   dl('#dl-clients', META.trips.clients); dl('#dl-plates', META.trips.plates); dl('#dl-drivers', META.trips.drivers);
   dl('#dl-vehicles', META.maint.vehicles); dl('#dl-shops', META.maint.shops);
-  const opts = (META.maint.cats || []).map(v => `<option>${esc(v)}</option>`).join('');
-  $('#v-cat').innerHTML = '<option value="">全部</option>' + opts;
   const t = META.trips.updated ? new Date(META.trips.updated).toLocaleString('zh-TW', { hour12: false }) : '尚未更新';
   $('#updated').textContent = `資料每小時自動從 Excel 更新，最近更新：${t}`;
 }
@@ -212,7 +204,6 @@ function switchTab(tab) {
   loaded[tab] = true;
   if (tab === 'trips') { setRange('t', '5'); runTrips(); }
   if (tab === 'maint') { setRange('m', 'year'); runMaint(); }
-  if (tab === 'veh') runVeh();
 }
 
 const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -278,23 +269,6 @@ async function runMaint() {
   } catch (e) { $('#m-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
 }
 
-let VEH = [];
-async function runVeh() {
-  try { VEH = await api('vehicles'); drawVeh(); }
-  catch (e) { $('#v-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
-}
-function drawVeh() {
-  const cat = $('#v-cat').value, q = $('#v-q').value.trim().toLowerCase();
-  const list = VEH.filter(v => (!cat || v.cat === cat) && (!q || v.vehicle.toLowerCase().includes(q)));
-  const yr = new Date().getFullYear();
-  $('#v-out').innerHTML = list.length ? '<div class="list">' + list.map(v => `
-    <div class="item" data-veh="${esc(v.vehicle)}" style="cursor:pointer">
-      <div class="top"><span class="main" style="margin:0">${v.cat ? '<span class="pill">' + esc(v.cat) + '</span>' : ''}${esc(v.vehicle)}</span><span class="date">最近 ${esc(v.last)}</span></div>
-      <div class="sub">${esc(v.lastItems.join('、'))}${v.lastShop ? '（' + esc(v.lastShop) + '）' : ''}</div>
-      <div class="note">${v.oil ? '上次換機油 ' + esc(v.oil) + '　' : ''}${v.km ? '里程 ' + money(v.km) + '（' + esc(v.kmDate) + '）　' : ''}${yr}年維修費 $${money(v.yearCost)}</div>
-    </div>`).join('') + '</div>' : '<p class="msg">沒有符合的車輛</p>';
-}
-
 /* 事件 */
 $('#loginBtn').onclick = () => { PW = $('#pw').value.trim(); if (!PW) return; store.set('ds_pw', PW); $('#loginErr').textContent = ''; start(); };
 $('#pw').onkeydown = e => { if (e.key === 'Enter') $('#loginBtn').click(); };
@@ -308,12 +282,6 @@ $('#t-go').onclick = runTrips; $('#m-go').onclick = runMaint;
 ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runMaint(); });
 $('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).value = ''); setRange('t', '5'); runTrips(); };
 $('#m-clear').onclick = () => { ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).value = ''); setRange('m', 'year'); runMaint(); };
-$('#v-cat').onchange = drawVeh; $('#v-q').oninput = drawVeh;
-$('#v-out').onclick = e => {
-  const it = e.target.closest('[data-veh]'); if (!it) return;
-  $('#m-vehicle').value = it.dataset.veh; $('#m-q').value = '';
-  loaded.maint = true; switchTab('maint'); setRange('m', 'all'); runMaint();
-};
 // 自動更新：每分鐘看一下 Excel 是否已重新整理，有新資料就悄悄重查目前分頁
 let lastUpdated = 0, quietBusy = false;
 window.addEventListener('autoupdate:data', async () => {
@@ -327,7 +295,7 @@ window.addEventListener('autoupdate:data', async () => {
     if (u && lastUpdated && u !== lastUpdated) {
       META = j.data; fillMeta();
       const tab = (location.hash || '#trips').slice(1);
-      if (tab === 'trips') runTrips(); else if (tab === 'maint') runMaint(); else runVeh();
+      if (tab === 'maint') runMaint(); else runTrips();
     }
     lastUpdated = u;
   } catch (e) {} finally { quietBusy = false; }
