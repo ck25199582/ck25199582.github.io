@@ -11,6 +11,10 @@
  *
  * 頁面可自訂「現在能不能重新載入」：
  *   window.AutoUpdate.canReload = () => 沒有未存檔的內容;
+ *
+ * 3. 更新按鈕：自動在頁首（<header>，封面是 .hero）放一個圖示按鈕。
+ *    點了先檢查有沒有新版，有就換新版；沒有就抓最新資料：
+ *    頁面有設 window.AutoUpdate.refresh = async () => {...} 就呼叫它，沒設就整頁重新載入。
  */
 (function () {
   'use strict';
@@ -116,6 +120,67 @@
     if (Date.now() - lastVersionCheck >= VERSION_MS) checkVersion();
   }, 30 * 1000);
   setInterval(pingData, DATA_MS);
+
+  /* ---------- 更新按鈕（只有圖示） ---------- */
+  var ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
+
+  function headCheck() {
+    var url = location.pathname + '?_au=' + Date.now();
+    return fetch(url, { cache: 'no-store', method: 'HEAD' }).then(function (res) {
+      var lm = Date.parse(res.headers.get('last-modified') || '');
+      return !!(res.ok && lm && loadedAt && lm - loadedAt > 1000);
+    }).catch(function () { return false; });
+  }
+
+  var busy = false;
+  function refreshNow(btn) {
+    if (busy) return;
+    busy = true;
+    btn.classList.add('au-spin');
+    headCheck().then(function (isNew) {
+      if (isNew) return reload();
+      if (typeof AU.refresh === 'function') return Promise.resolve(AU.refresh());
+      location.reload();
+    }).catch(function () {}).then(function () {
+      busy = false;
+      btn.classList.remove('au-spin');
+    });
+  }
+
+  function addButton() {
+    if (document.getElementById('au-refresh')) return;
+    var st = document.createElement('style');
+    st.textContent = '#au-refresh{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:34px;padding:0;' +
+      'background:transparent;border:1px solid rgba(255,255,255,.6);color:#fff;border-radius:6px;cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+      '#au-refresh:active{background:rgba(255,255,255,.15)}' +
+      '#au-refresh.au-hero{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px}' +
+      '#au-refresh.au-spin svg{animation:au-spin .8s linear infinite}' +
+      '@keyframes au-spin{to{transform:rotate(360deg)}}';
+    document.head.appendChild(st);
+    var b = document.createElement('button');
+    b.id = 'au-refresh';
+    b.type = 'button';
+    b.title = '更新';
+    b.setAttribute('aria-label', '更新');
+    b.innerHTML = ICON;
+    b.onclick = function () { refreshNow(b); };
+    var head = document.querySelector('header');
+    var hero = document.querySelector('.hero');
+    if (head) {
+      var logout = head.querySelector('#logoutBtn');
+      if (logout && logout.parentNode === head) head.insertBefore(b, logout); else head.appendChild(b);
+    } else if (hero) {
+      if (getComputedStyle(hero).position === 'static') hero.style.position = 'relative';
+      b.classList.add('au-hero');
+      hero.appendChild(b);
+    } else {
+      b.classList.add('au-hero');
+      b.style.position = 'fixed';
+      b.style.background = '#2f4b8f';
+      document.body.appendChild(b);
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addButton); else addButton();
 
   AU.check = checkVersion;
   checkVersion(); // 一打開就檢查：手機若拿到舊的快取版本，會馬上換成新版
