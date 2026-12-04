@@ -121,7 +121,6 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
           <div><label>開始日期</label><input type="date" id="m-from"></div>
           <div><label>結束日期</label><input type="date" id="m-to"></div>
           <div><label>車輛</label><input id="m-vehicle" list="dl-vehicles" placeholder="全部"></div>
-          <div><label>類別</label><select id="m-cat"><option value="">全部</option></select></div>
           <div><label>修理廠</label><input id="m-shop" list="dl-shops" placeholder="全部"></div>
           <div><label>關鍵字</label><input id="m-q" placeholder="例如：機油、輪胎"></div>
         </div>
@@ -199,7 +198,6 @@ function fillMeta() {
   dl('#dl-clients', META.trips.clients); dl('#dl-plates', META.trips.plates); dl('#dl-drivers', META.trips.drivers);
   dl('#dl-vehicles', META.maint.vehicles); dl('#dl-shops', META.maint.shops);
   const opts = (META.maint.cats || []).map(v => `<option>${esc(v)}</option>`).join('');
-  $('#m-cat').innerHTML = '<option value="">全部</option>' + opts;
   $('#v-cat').innerHTML = '<option value="">全部</option>' + opts;
   const t = META.trips.updated ? new Date(META.trips.updated).toLocaleString('zh-TW', { hour12: false }) : '尚未更新';
   $('#updated').textContent = `資料每小時自動從 Excel 更新，最近更新：${t}`;
@@ -253,7 +251,7 @@ async function runTrips() {
 }
 
 async function runMaint() {
-  const f = { from: $('#m-from').value, to: $('#m-to').value, vehicle: $('#m-vehicle').value.trim(), cat: $('#m-cat').value, shop: $('#m-shop').value.trim(), q: $('#m-q').value.trim() };
+  const f = { from: $('#m-from').value, to: $('#m-to').value, vehicle: $('#m-vehicle').value.trim(), shop: $('#m-shop').value.trim(), q: $('#m-q').value.trim() };
   try {
     const d = await api('maint', { filters: f });
     if (!d.count) return $('#m-out').innerHTML = '<p class="msg">找不到符合的紀錄</p>';
@@ -272,7 +270,7 @@ async function runMaint() {
       (d.capped ? `<p class="muted" style="font-size:13px;margin:0 0 10px">項目較多，下面只列出最新的 ${d.rows.length} 項，可縮小條件再查；金額合計是全部的。</p>` : '');
     $('#m-out').innerHTML = head + '<div class="list">' + bills.map(b => `
       <div class="item">
-        <div class="top"><span class="main" style="margin:0">${b.cat ? '<span class="pill">' + esc(b.cat) + '</span>' : ''}${esc(b.vehicle)}</span><span class="amt">$${money(b.total)}</span></div>
+        <div class="top"><span class="main" style="margin:0">${esc(b.vehicle)}</span><span class="amt">$${money(b.total)}</span></div>
         <div class="date">${esc(b.date)}　${esc(b.shop || '（無修理廠）')}${b.km ? '　里程 ' + money(b.km) : ''}</div>
         <table class="bill"><tbody>${b.items.map(r => `<tr><td>${esc(r[3])}</td><td class="muted">${esc(r[4])}</td><td class="num">${r[6] ? money(r[6]) : ''}</td></tr>`).join('')}</tbody></table>
         ${b.notes.length ? `<div class="note">${esc(b.notes.join('；'))}</div>` : ''}
@@ -309,11 +307,11 @@ $('#t-go').onclick = runTrips; $('#m-go').onclick = runMaint;
 ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runTrips(); });
 ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).onkeydown = e => { if (e.key === 'Enter') runMaint(); });
 $('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].forEach(s => $(s).value = ''); setRange('t', '5'); runTrips(); };
-$('#m-clear').onclick = () => { ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).value = ''); $('#m-cat').value = ''; setRange('m', 'year'); runMaint(); };
+$('#m-clear').onclick = () => { ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).value = ''); setRange('m', 'year'); runMaint(); };
 $('#v-cat').onchange = drawVeh; $('#v-q').oninput = drawVeh;
 $('#v-out').onclick = e => {
   const it = e.target.closest('[data-veh]'); if (!it) return;
-  $('#m-vehicle').value = it.dataset.veh; $('#m-q').value = ''; $('#m-cat').value = '';
+  $('#m-vehicle').value = it.dataset.veh; $('#m-q').value = '';
   loaded.maint = true; switchTab('maint'); setRange('m', 'all'); runMaint();
 };
 // 自動更新：每分鐘看一下 Excel 是否已重新整理，有新資料就悄悄重查目前分頁
