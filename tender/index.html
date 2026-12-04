@@ -792,6 +792,12 @@ window.addEventListener('hashchange', () => {
 // 自動更新：背景抓最新資料（正在填表時不重畫）
 window.AutoUpdate = window.AutoUpdate || {};
 window.AutoUpdate.canReload = () => !dirty;
+// 頁首的更新按鈕：抓最新資料；正在填表時只更新資料、不重畫，填的內容不會不見
+window.AutoUpdate.refresh = async () => {
+  if (!D || !PASSWORD) return location.reload();
+  try { D = await api('getAll'); if (!dirty) { const y = scrollY; render(); scrollTo(0, y); } toast('已更新為最新資料'); }
+  catch (e) { toast(e.message); }
+};
 window.addEventListener('autoupdate:data', async () => {
   if (!D || !PASSWORD) return;
   const r = route()[0]; if (r === 'new' || r === 'edit' || r === 'log' || r === 'quick' || r === 'letter' || r === 'exp' || r === 'expnew') return;
