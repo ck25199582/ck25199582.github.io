@@ -330,6 +330,12 @@ $('#t-clear').onclick = () => { ['#t-client', '#t-plate', '#t-driver', '#t-q'].f
 $('#m-clear').onclick = () => { ['#m-vehicle', '#m-shop', '#m-q'].forEach(s => $(s).value = ''); document.querySelectorAll('select.pick').forEach(x => x.value = ''); setRange('m', 'year'); runMaint(); };
 // 自動更新：每分鐘看一下 Excel 是否已重新整理，有新資料就悄悄重查目前分頁
 let lastUpdated = 0, quietBusy = false;
+// 頁首的更新按鈕：重查目前分頁（沒登入就整頁重新載入）
+window.AutoUpdate = window.AutoUpdate || {};
+window.AutoUpdate.refresh = () => {
+  if (!PW || !META) return location.reload();
+  return (location.hash || '#trips').slice(1) === 'maint' ? runMaint() : runTrips();
+};
 window.addEventListener('autoupdate:data', async () => {
   if (!PW || !META || quietBusy || $('#loading').style.display === 'flex') return;
   quietBusy = true;
