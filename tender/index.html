@@ -78,6 +78,8 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .chk .m{flex:1;min-width:0}.chk .m span{display:block;font-size:12px;color:var(--muted)}
 .chk input.q{width:84px;padding:6px 8px;font-size:15px;text-align:right;flex:none}
 .zsel{margin:0 0 8px 32px;font-size:13px}
+.chk input.q.auto{background:var(--pri-soft);border-color:transparent;font-weight:600;color:var(--pri)}
+.zsel .za{color:var(--muted);font-weight:400}
 .zsel>summary{cursor:pointer;color:var(--pri);padding:4px 0;font-weight:600}
 .zsel .zg{display:flex;justify-content:space-between;align-items:center;margin:8px 0 2px;color:var(--muted);font-size:12px}
 .zsel .zg button{border:0;background:none;color:var(--pri);font-size:12px;padding:2px 0;cursor:pointer}
@@ -628,13 +630,14 @@ function viewEdit(id, kind) {
   header(isNew ? `新增${t.docType}` : `修改 ${d.no}`, t.name, t.id);
   const ls = {}; if (d) linesOf(d.id).forEach(l => (ls[l.itemNo] = l));
   const ZI = {};
+  const zoneSum = (xs, no) => { const a = xs.reduce((s, z) => s + zonePart(z, no), 0); return a ? ' · 合計 ' + area(Math.round(a * 100) / 100) + ' m²' : ''; };
   const zoneBox = (i, l) => {
     const zs = zonesForItem(t.id, i.no); if (!zs.length) return '';
     ZI[i.no] = zs;
     const on = new Set(lineZones(l).map(x => x[0] + '|' + x[1]));
     const n = zs.filter(z => on.has(z.group + '|' + z.code)).length;
     const gs = [...new Set(zs.map(z => z.group))];
-    return `<details class="zsel" data-no="${i.no}"><summary>選區塊（已選 <span class="zn">${n}</span>／${zs.length}）</summary>${gs.map(g => `<div class="zg"><span>${esc(g)}</span><button type="button" data-za="${esc(g)}">全選／全不選</button></div>${zs.map((z, k) => z.group !== g ? '' : `<label class="zc"><input type="checkbox" data-zk="${k}" data-g="${esc(g)}" ${on.has(z.group + '|' + z.code) ? 'checked' : ''}><span><b>${esc(zoneCode(z))}</b>${z.note ? ` <small>${esc(z.note)}</small>` : ''}</span><small>${zonePart(z, i.no) ? area(zonePart(z, i.no)) + ' m²' : '現地丈量'}</small></label>`).join('')}`).join('')}</details>`;
+    return `<details class="zsel" data-no="${i.no}"><summary>選區塊（已選 <span class="zn">${n}</span>／${zs.length}）<span class="za">${n ? zoneSum(zs.filter(z => on.has(z.group + '|' + z.code)), i.no) : ''}</span></summary>${gs.map(g => `<div class="zg"><span>${esc(g)}</span><button type="button" data-za="${esc(g)}">全選／全不選</button></div>${zs.map((z, k) => z.group !== g ? '' : `<label class="zc"><input type="checkbox" data-zk="${k}" data-g="${esc(g)}" ${on.has(z.group + '|' + z.code) ? 'checked' : ''}><span><b>${esc(zoneCode(z))}</b>${z.note ? ` <small>${esc(z.note)}</small>` : ''}</span><small>${zonePart(z, i.no) ? area(zonePart(z, i.no)) + ' m²' : '現地丈量'}</small></label>`).join('')}`).join('')}</details>`;
   };
   const ord = {}; docsOf(t.id).forEach(x => { if (!d || x.id !== d.id) linesOf(x.id).forEach(l => (ord[l.itemNo] = (ord[l.itemNo] || 0) + (Number(l.qty) || 0))); });
   const nextNo = autoDocNo(today(), t);
@@ -651,11 +654,11 @@ function viewEdit(id, kind) {
       <label>備註</label><input id="f_note" value="${esc(v.note)}">
       <div class="mu" id="f_auto" style="font-size:13px;margin-top:8px"></div>
     </div>
-    <h2>勾選品項、輸入數量${d ? '（驗收時填實作數量）' : ''}</h2>
+    <h2>勾選品項、輸入數量（有區塊的品項勾區塊就自動算）${d ? '，驗收時填實作數量' : ''}</h2>
     <div class="card" style="padding:2px 14px" id="f_items">${itemsOf(t.id).map(i => {
       const l = ls[i.no]; const est = num(i.estQty); const left = est != null ? Math.round((est - (ord[i.no] || 0)) * 100) / 100 : null;
       return `<div class="chk" data-no="${i.no}"><input type="checkbox" ${l ? 'checked' : ''}><div class="m">${itemLabel(i.no, i.name)}<span>${esc(i.unit)} · ${money(i.price)}${left != null ? ' · 剩 ' + left : ''}</span></div>
-        <input class="q" data-k="qty" inputmode="decimal" placeholder="數量" value="${l ? esc(l.qty) : ''}">${d ? `<input class="q" data-k="act" inputmode="decimal" placeholder="實作" value="${l && l.actualQty !== '' ? esc(l.actualQty) : ''}" style="width:70px">` : ''}</div>${zoneBox(i, l)}`;
+        ${zonesForItem(t.id, i.no).length ? `<input class="q auto" data-k="qty" readonly tabindex="-1" placeholder="勾區塊" value="${l ? esc(l.qty) : ''}">` : `<input class="q" data-k="qty" inputmode="decimal" placeholder="數量" value="${l ? esc(l.qty) : ''}">`}${d ? `<input class="q" data-k="act" inputmode="decimal" placeholder="實作" value="${l && l.actualQty !== '' ? esc(l.actualQty) : ''}" style="width:70px">` : ''}</div>${zoneBox(i, l)}`;
     }).join('')}</div>
     <div class="card" style="display:flex;justify-content:space-between"><span>本單金額</span><b id="f_sum">$0</b></div>
     <div class="btns">${d ? '<button class="btn del" id="f_del">刪除</button>' : ''}<button class="btn" id="f_save">儲存${esc(t.docType)}</button></div>`;
@@ -675,7 +678,11 @@ function viewEdit(id, kind) {
     const no = Number(det.dataset.no), zs = ZI[no], it = item(t.id, no) || {};
     const ticked = [...det.querySelectorAll('[data-zk]')].filter(c => c.checked).map(c => zs[+c.dataset.zk]);
     det.querySelector('.zn').textContent = ticked.length;
+    det.querySelector('.za').textContent = zoneSum(ticked, no);
     const r = det.previousElementSibling, q = r.querySelector('[data-k=qty]');
+    // 有「現地丈量」的區塊才開放手動填數量
+    const manual = ticked.some(z => !zonePart(z, no));
+    q.readOnly = !manual; q.classList.toggle('auto', !manual); q.placeholder = manual ? '數量' : '勾區塊';
     q.value = !ticked.length ? '' : /公頃/.test(it.unit) ? String(Math.round(ticked.reduce((a, z) => a + zonePart(z, no), 0) / 10000 * 10000) / 10000) : /m²|平方公尺/.test(it.unit) ? String(Math.round(ticked.reduce((a, z) => a + zonePart(z, no), 0) * 100) / 100) : '1';
     r.querySelector('input[type=checkbox]').checked = !!ticked.length || !!(r.querySelector('[data-k=act]') || {}).value;
   };
@@ -685,7 +692,17 @@ function viewEdit(id, kind) {
     const all = cs.every(c => c.checked); cs.forEach(c => (c.checked = !all));
     zoneQty(det); dirty = true; calc();
   });
-  box.addEventListener('change', e => { if (e.target.dataset.zk != null) { zoneQty(e.target.closest('.zsel')); dirty = true; } calc(); });
+  box.addEventListener('change', e => {
+    if (e.target.dataset.zk != null) { zoneQty(e.target.closest('.zsel')); dirty = true; }
+    else if (e.target.type === 'checkbox' && e.target.parentElement.classList.contains('chk')) {
+      const det = e.target.parentElement.nextElementSibling;
+      if (det && det.classList.contains('zsel')) {
+        if (e.target.checked && !det.querySelector('[data-zk]:checked')) { det.open = true; e.target.checked = false; toast('請勾選要做的區塊'); }
+        else if (!e.target.checked) { det.querySelectorAll('[data-zk]').forEach(c => (c.checked = false)); zoneQty(det); }
+      }
+    }
+    calc();
+  });
   if (isNew) {
     let autoNo = $('#f_no').value;
     $('#f_issue').addEventListener('input', () => { if ($('#f_no').value === autoNo) $('#f_no').value = autoNo = autoDocNo($('#f_issue').value, t) || autoNo; });
