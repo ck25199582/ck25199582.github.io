@@ -172,7 +172,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 const TIMES = []; for (let h = 0; h < 24; h++) { TIMES.push(pad(h) + ':00', pad(h) + ':30'); }
-const SHIFTS = { '日間': ['07:00', '17:00'], '夜間': ['18:00', '05:00'] };
+const SHIFTS = { '日間': ['08:00', '17:00'], '夜間': ['18:00', '05:00'] };
 const NO_MACHINE = '粗工';
 const WEATHER = ['晴', '陰', '雨'];
 const SAFETY = ['勤前教育', '護目鏡、圍裙', '機具簽證', '交管設施'];
