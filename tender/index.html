@@ -637,7 +637,7 @@ function viewEdit(id, kind) {
   const ZI = {};
   const zoneSum = (xs, no) => { const a = xs.reduce((s, z) => s + zonePart(z, no), 0); return a ? ' · 合計 ' + area(Math.round(a * 100) / 100) + ' m²' : ''; };
   const zoneBox = (i, l) => {
-    const zs = zonesForItem(t.id, i.no); if (!zs.length) return '';
+    const zs = zonesForItem(t.id, i.no); if (zs.length < 2) return '';
     ZI[i.no] = zs;
     const on = new Set(lineZones(l).map(x => x[0] + '|' + x[1]));
     const n = zs.filter(z => on.has(z.group + '|' + z.code)).length;
@@ -663,7 +663,7 @@ function viewEdit(id, kind) {
     <div class="card" style="padding:2px 14px" id="f_items">${itemsOf(t.id).map(i => {
       const l = ls[i.no]; const est = num(i.estQty); const left = est != null ? Math.round((est - (ord[i.no] || 0)) * 100) / 100 : null;
       return `<div class="chk" data-no="${i.no}"><input type="checkbox" ${l ? 'checked' : ''}><div class="m">${itemLabel(i.no, i.name)}<span>${esc(i.unit)} · ${money(i.price)}${left != null ? ' · 剩 ' + left : ''}</span></div>
-        ${zonesForItem(t.id, i.no).length ? `<input class="q auto" data-k="qty" readonly tabindex="-1" placeholder="勾區塊" value="${l ? esc(l.qty) : ''}">` : `<input class="q" data-k="qty" inputmode="decimal" placeholder="數量" value="${l ? esc(l.qty) : ''}">`}${d ? `<input class="q" data-k="act" inputmode="decimal" placeholder="實作" value="${l && l.actualQty !== '' ? esc(l.actualQty) : ''}" style="width:70px">` : ''}</div>${zoneBox(i, l)}`;
+        ${zonesForItem(t.id, i.no).length > 1 ? `<input class="q auto" data-k="qty" readonly tabindex="-1" placeholder="勾區塊" value="${l ? esc(l.qty) : ''}">` : `<input class="q" data-k="qty" inputmode="decimal" placeholder="數量" value="${l ? esc(l.qty) : ''}">`}${d ? `<input class="q" data-k="act" inputmode="decimal" placeholder="實作" value="${l && l.actualQty !== '' ? esc(l.actualQty) : ''}" style="width:70px">` : ''}</div>${zoneBox(i, l)}`;
     }).join('')}</div>
     <div class="card" style="display:flex;justify-content:space-between"><span>本單金額</span><b id="f_sum">$0</b></div>
     <div class="btns">${d ? '<button class="btn del" id="f_del">刪除</button>' : ''}<button class="btn" id="f_save">儲存${esc(t.docType)}</button></div>`;
@@ -722,7 +722,8 @@ function viewEdit(id, kind) {
       const q = num(r.querySelector('[data-k=qty]').value); const a = r.querySelector('[data-k=act]');
       if (!q && !(a && num(a.value))) return;
       const det = r.nextElementSibling && r.nextElementSibling.classList.contains('zsel') ? r.nextElementSibling : null;
-      const zones = det ? [...det.querySelectorAll('[data-zk]')].filter(c => c.checked).map(c => { const z = ZI[r.dataset.no][+c.dataset.zk]; return [z.group, z.code]; }) : [];
+      const one = zonesForItem(t.id, r.dataset.no); // 只有一個區塊的品項（例如各號水溝）自動帶入
+      const zones = det ? [...det.querySelectorAll('[data-zk]')].filter(c => c.checked).map(c => { const z = ZI[r.dataset.no][+c.dataset.zk]; return [z.group, z.code]; }) : one.length === 1 ? [[one[0].group, one[0].code]] : [];
       lines.push({ itemNo: Number(r.dataset.no), qty: q || 0, actualQty: a && a.value !== '' ? num(a.value) : '', zones });
       names.push(item(t.id, r.dataset.no).name);
     });
