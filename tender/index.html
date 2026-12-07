@@ -87,17 +87,17 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .zc input{width:20px;height:20px;margin:0;flex:none}.zc span{flex:1;min-width:0}.zc span small{color:var(--muted);display:block;font-size:12px}.zc>small{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .dz{font-size:13px}.dz>summary{cursor:pointer;color:var(--pri);padding:2px 0 6px}
 .dz a{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--line);color:inherit;text-decoration:none}
-.crew{border-top:1px solid var(--line);padding:10px 0}
+.crew{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;border-top:1px solid var(--line);padding:9px 0}
 .crew:first-child{border-top:0}
-.crew .h{display:flex;align-items:center;gap:10px;font-size:16px}
+.crew .h{display:flex;align-items:center;gap:10px;font-size:16px;flex:1;min-width:0;margin:0;color:inherit}
 .crew .h input{width:22px;height:22px;margin:0;flex:none}
-.crew .h b{flex:1}
-.crew .d{display:none;grid-template-columns:1.4fr 1fr 1fr;gap:6px;margin:8px 0 0 32px}
-.crew.on .d{display:grid}
-.crew .d select{padding:8px 6px;font-size:15px}
-.crew .ar{display:none;margin:8px 0 0 32px}.crew.on .ar{display:block}
-.crew .ar small{display:block;color:var(--muted);font-size:12px;margin:0 0 4px}
-.crew .ar .chips{margin:0}.crew .ar .chip{padding:4px 10px;font-size:13px}
+.crew .h b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crew .d{display:none;gap:6px;align-items:center}.crew.on .d{display:flex}
+.crew .d select{width:88px;padding:6px 4px;font-size:14px}
+.crew .tm{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 8px;font-size:13px;font-variant-numeric:tabular-nums;color:inherit;font-family:inherit;white-space:nowrap}
+.crew .t{display:none;width:100%;gap:6px;padding-left:32px}.crew.on.tmo .t{display:flex}
+.crew .t select{flex:1;padding:6px 4px;font-size:14px}
+#l_area .chip{padding:6px 11px;font-size:14px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{padding:7px 12px;border-radius:99px;border:1px solid #cfd3d8;background:#fff;font-size:14px;cursor:pointer;font-family:inherit;color:inherit}
 .chip.on{background:var(--pri-soft);border-color:var(--pri);color:var(--pri);font-weight:600}
@@ -776,7 +776,7 @@ function viewLog(tid, did, date, kind) {
       if (zs.length) zs.forEach(z => AREAS.push((gs.size > 1 || !/溝/.test(z[0]) ? zoneLabel(z[0]) + ' ' : '') + zoneCode({ group: z[0], code: z[1] }) + (/溝/.test(z[0]) ? '水溝' : '')));
       else AREAS.push(it.name || '項次' + l.itemNo); });
     const AR = [...new Set(AREAS)];
-    const areasOf = c => { const m = String((c && c.note) || '').split('｜區域：')[1]; return m ? m.split('、') : []; };
+    const dayAreas = [...new Set(Object.values(crew).flatMap(c => String(c.note || '').split('｜區域：')[1] ? String(c.note).split('｜區域：')[1].split('、') : []))];
     const machines = [NO_MACHINE, ...D.machines.map(m => m.name).filter(n => n !== NO_MACHINE)];
     const opt = (list, v) => list.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('') + (v && !list.includes(v) ? `<option selected>${esc(v)}</option>` : '');
     $('#main').innerHTML = `
@@ -794,11 +794,14 @@ function viewLog(tid, did, date, kind) {
         <label>今天做了什麼</label>
         <textarea id="l_content" placeholder="${t.docType === '訂購單' ? '例：9 號水溝 A 清理完成；C 清運出營 2 車\n（A 清理水溝　B 指定地點暫置　C 清運至營區外）' : '例：割草區域 場面 B3、B4；收草區域 場面 B2'}">${esc(log ? log.content : '')}</textarea>
       </div>
+      ${AR.length ? `<h2>今天的工作區域（出工人員都套用）</h2>
+      <div class="card" style="padding:10px 12px" id="l_area"><div class="chips">${[...new Set([...AR, ...dayAreas])].map(a => `<button type="button" class="chip ${dayAreas.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div></div>` : ''}
       <h2>出工人員（勾選即出工，會同步到機具人員登記系統）</h2>
       <div class="card" style="padding:2px 14px" id="l_crew">${people.map(n => {
-        const c = crew[n];
-        return `<div class="crew ${c ? 'on' : ''}" data-p="${esc(n)}"><label class="h" style="margin:0;color:inherit;font-size:16px"><input type="checkbox" ${c ? 'checked' : ''}><b>${esc(n)}</b><small class="mu">${c ? hoursOf([c]) + ' 時' : ''}</small></label>
-          <div class="d"><select data-k="machine">${opt(machines, c ? c.machine : NO_MACHINE)}</select><select data-k="start">${opt(TIMES, c ? c.start : ds)}</select><select data-k="end">${opt(TIMES, c ? c.end : de)}</select></div>${AR.length ? `<div class="ar"><small>工作區域</small><div class="chips">${[...new Set([...AR, ...areasOf(c)])].map(a => `<button type="button" class="chip ${areasOf(c).includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div></div>` : ''}</div>`;
+        const c = crew[n]; const s0 = c ? c.start : ds, e0 = c ? c.end : de;
+        return `<div class="crew ${c ? 'on' : ''}" data-p="${esc(n)}"><label class="h"><input type="checkbox" ${c ? 'checked' : ''}><b>${esc(n)}</b></label>
+          <div class="d"><select data-k="machine">${opt(machines, c ? c.machine : NO_MACHINE)}</select><button type="button" class="tm">${s0}–${e0}</button></div>
+          <div class="t"><select data-k="start">${opt(TIMES, s0)}</select><span>–</span><select data-k="end">${opt(TIMES, e0)}</select></div></div>`;
       }).join('') || '<div class="empty">機具人員登記系統裡還沒有人員</div>'}</div>
       <div class="mu" style="font-size:12px;padding:0 6px 12px;line-height:1.6">工時扣除 12:00–13:00 午休，與機具人員登記系統的算法相同。這裡勾的人會出現在那邊；那邊登記時選了這張單據的，也會出現在這裡。</div>
       <div class="btns">${log ? '<button class="btn del" id="l_del">刪除</button>' : ''}<button class="btn" id="l_save" ${d ? '' : 'disabled'}>儲存日誌</button></div>`;
@@ -808,15 +811,18 @@ function viewLog(tid, did, date, kind) {
     $('#l_date').onchange = e => { if (e.target.value) { st.date = e.target.value; draw(); } };
     $('#l_shift').onchange = e => {
       const [s, en] = SHIFTS[e.target.value];
-      document.querySelectorAll('.crew').forEach(c => { c.querySelector('[data-k=start]').value = s; c.querySelector('[data-k=end]').value = en; });
+      document.querySelectorAll('.crew').forEach(c => { c.querySelector('[data-k=start]').value = s; c.querySelector('[data-k=end]').value = en; tmLabel(c); });
     };
     $('#l_wx').onclick = e => { if (e.target.classList.contains('chip')) { const w = $('#l_weather'); w.value = w.value ? w.value + '／' + e.target.textContent : e.target.textContent; dirty = true; } };
-    $('#l_crew').onclick = e => { if (e.target.classList.contains('chip')) { e.target.classList.toggle('on'); dirty = true; } };
+    const tmLabel = c => (c.querySelector('.tm').textContent = c.querySelector('[data-k=start]').value + '–' + c.querySelector('[data-k=end]').value);
+    $('#l_crew').onclick = e => { if (e.target.classList.contains('tm')) e.target.closest('.crew').classList.toggle('tmo'); };
+    $('#l_crew').addEventListener('change', e => { if (e.target.dataset.k === 'start' || e.target.dataset.k === 'end') tmLabel(e.target.closest('.crew')); });
+    if ($('#l_area')) $('#l_area').onclick = e => { if (e.target.classList.contains('chip')) { e.target.classList.toggle('on'); dirty = true; } };
     $('#l_crew').onchange = e => { if (e.target.type === 'checkbox') e.target.closest('.crew').classList.toggle('on', e.target.checked); dirty = true; };
     $('#main').oninput = () => (dirty = true);
     $('#l_save').onclick = () => {
       if (!st.d) return toast('請先選單據');
-      const crewOut = [...document.querySelectorAll('.crew.on')].map(c => ({ person: c.dataset.p, machine: c.querySelector('[data-k=machine]').value, start: c.querySelector('[data-k=start]').value, end: c.querySelector('[data-k=end]').value, areas: [...c.querySelectorAll('.ar .chip.on')].map(x => x.textContent) }));
+      const crewOut = [...document.querySelectorAll('.crew.on')].map(c => ({ person: c.dataset.p, machine: c.querySelector('[data-k=machine]').value, start: c.querySelector('[data-k=start]').value, end: c.querySelector('[data-k=end]').value, areas: [...document.querySelectorAll('#l_area .chip.on')].map(x => x.textContent) }));
       const bad = crewOut.find(c => c.start === c.end); if (bad) return toast(`${bad.person} 的開始和結束時間相同`);
       const logOut = { docId: st.d, date: st.date, shift: $('#l_shift').value, weather: $('#l_weather').value.trim(), content: $('#l_content').value.trim(), safety: log ? log.safety || '' : '' };
       store.set('td_last_t', st.t); store.set('td_last_d', st.d);
