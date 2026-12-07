@@ -697,7 +697,7 @@ function viewEdit(id, kind) {
     else if (e.target.type === 'checkbox' && e.target.parentElement.classList.contains('chk')) {
       const det = e.target.parentElement.nextElementSibling;
       if (det && det.classList.contains('zsel')) {
-        if (e.target.checked && !det.querySelector('[data-zk]:checked')) { det.open = true; e.target.checked = false; toast('請勾選要做的區塊'); }
+        if (e.target.checked && !det.querySelector('[data-zk]:checked')) { det.querySelectorAll('[data-zk]').forEach(c => (c.checked = true)); zoneQty(det); }
         else if (!e.target.checked) { det.querySelectorAll('[data-zk]').forEach(c => (c.checked = false)); zoneQty(det); }
       }
     }
