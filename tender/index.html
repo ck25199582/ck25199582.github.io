@@ -106,9 +106,8 @@ nav a svg{display:block;margin:0 auto 2px;width:22px;height:22px}
 #dwv{position:fixed;inset:0;background:#111;z-index:25;display:flex;flex-direction:column}
 #dwv .dwbar{display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:#fff}
 #dwv .dwbar b{flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#dwv .dwbox{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:center}
+#dwv .dwbox{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;touch-action:pan-x pan-y;overscroll-behavior:contain}
 #dwv .dwimg{position:relative;width:100%;margin:auto;flex:none}
-#dwv .dwimg.big{width:260%}
 #dwv img{display:block;width:100%;height:auto;background:#fff}
 #dwv .dwmk{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border:4px solid #e11d48;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.9),0 0 0 9999px rgba(0,0,0,.18);pointer-events:none;animation:dwpulse 1.2s ease-in-out infinite}
 @keyframes dwpulse{50%{transform:scale(1.25)}}
@@ -502,7 +501,29 @@ async function showDrawing(tid, no, z) {
     <div class="dwbox"><div class="dwimg"><img src="${w.src}" alt="${esc(w.title)}"><i class="dwmk" style="display:none"></i></div></div>`;
   document.body.appendChild(o);
   const wrap = o.querySelector('.dwimg'), mk = o.querySelector('.dwmk'), box = o.querySelector('.dwbox');
-  const setBig = big => { wrap.classList.toggle('big', big); $('#dwz').textContent = big ? '縮小' : '放大'; };
+  // 縮放：改變圖的寬度（紅圈用百分比定位，所以會跟著圖走）；雙指捏合縮放，以兩指中心為準
+  let scale = 1;
+  const setScale = (v, cx, cy) => {
+    const b = box.getBoundingClientRect();
+    if (cx == null) { cx = b.left + b.width / 2; cy = b.top + b.height / 2; }
+    const r = wrap.getBoundingClientRect();
+    const fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+    scale = Math.max(1, Math.min(8, v));
+    wrap.style.width = scale * 100 + '%';
+    const r2 = wrap.getBoundingClientRect();
+    box.scrollLeft += r2.left + fx * r2.width - cx;
+    box.scrollTop += r2.top + fy * r2.height - cy;
+    $('#dwz').textContent = scale > 1.05 ? '縮小' : '放大';
+  };
+  const setBig = big => setScale(big ? 2.6 : 1);
+  let pinch = null;
+  const two = e => { const [a, b] = e.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; };
+  box.addEventListener('touchstart', e => { if (e.touches.length === 2) { const t = two(e); pinch = { d: t.d, s: scale }; } }, { passive: true });
+  box.addEventListener('touchmove', e => { if (e.touches.length !== 2 || !pinch) return; e.preventDefault(); const t = two(e); setScale(pinch.s * t.d / pinch.d, t.x, t.y); }, { passive: false });
+  box.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+  ['gesturestart', 'gesturechange'].forEach(n => o.addEventListener(n, e => e.preventDefault()));
+  let lastTap = 0;
+  wrap.addEventListener('click', e => { if (picking) return; const now = Date.now(); if (now - lastTap < 300) setScale(scale > 1.05 ? 1 : 2.6, e.clientX, e.clientY); lastTap = now; });
   const place = pos => {
     const m = /^([\d.]+),([\d.]+)$/.exec(pos || '');
     if (!m) { mk.style.display = 'none'; return false; }
@@ -510,7 +531,7 @@ async function showDrawing(tid, no, z) {
     return true;
   };
   const focus = () => requestAnimationFrame(() => { const r = mk.getBoundingClientRect(), b = box.getBoundingClientRect(); box.scrollLeft += r.left - b.left - b.width / 2; box.scrollTop += r.top - b.top - b.height / 2; });
-  $('#dwz').onclick = () => { setBig(!wrap.classList.contains('big')); if (mk.style.display === 'block') focus(); };
+  $('#dwz').onclick = () => { setBig(scale <= 1.05); if (scale > 1 && mk.style.display === 'block') focus(); };
   $('#dwx').onclick = () => o.remove();
   window.addEventListener('hashchange', () => o.remove(), { once: true });
   if (z && place(z.pos)) { setBig(true); o.querySelector('img').decode().then(focus).catch(focus); }
