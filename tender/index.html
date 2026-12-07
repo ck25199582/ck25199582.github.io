@@ -77,6 +77,14 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .chk>input[type=checkbox]{width:22px;height:22px;flex:none;margin:0}
 .chk .m{flex:1;min-width:0}.chk .m span{display:block;font-size:12px;color:var(--muted)}
 .chk input.q{width:84px;padding:6px 8px;font-size:15px;text-align:right;flex:none}
+.zsel{margin:0 0 8px 32px;font-size:13px}
+.zsel>summary{cursor:pointer;color:var(--pri);padding:4px 0;font-weight:600}
+.zsel .zg{display:flex;justify-content:space-between;align-items:center;margin:8px 0 2px;color:var(--muted);font-size:12px}
+.zsel .zg button{border:0;background:none;color:var(--pri);font-size:12px;padding:2px 0;cursor:pointer}
+.zc{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}
+.zc input{width:20px;height:20px;margin:0;flex:none}.zc span{flex:1;min-width:0}.zc span small{color:var(--muted);display:block;font-size:12px}.zc>small{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.dz{font-size:13px}.dz>summary{cursor:pointer;color:var(--pri);padding:2px 0 6px}
+.dz a{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--line);color:inherit;text-decoration:none}
 .crew{border-top:1px solid var(--line);padding:10px 0}
 .crew:first-child{border-top:0}
 .crew .h{display:flex;align-items:center;gap:10px;font-size:16px}
@@ -485,6 +493,17 @@ function tabZones(t) {
 }
 
 const zoneCode = z => /^\d+$/.test(z.code) && /溝/.test(z.group) ? z.code + '號' : String(z.code);
+const lineZones = l => { const v = l && l.zones; if (Array.isArray(v)) return v; try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const zonesForItem = (tid, no) => zonesOf(tid).filter(z => zoneParts(z).some(p => p.no === Number(no)));
+const zonePart = (z, no) => (zoneParts(z).find(p => p.no === Number(no)) || {}).a || 0;
+// 單據編號：ck＋案別＋民國年月日＋當天流水號（草皮 ckG115120701、水溝 ckD115120701）
+const docTag = t => /溝/.test(t.name + t.site) ? 'D' : /草|綠/.test(t.name + t.site) ? 'G' : '';
+const autoDocNo = (date, t) => {
+  if (!date) return '';
+  const p = 'ck' + docTag(t) + (+date.slice(0, 4) - 1911) + date.slice(5, 7) + date.slice(8, 10);
+  const n = D.docs.filter(x => x.tenderId === t.id).map(x => String(x.no || '')).filter(x => x.toLowerCase().startsWith(p.toLowerCase()) && /^\d{2,}$/.test(x.slice(p.length))).map(x => +x.slice(p.length));
+  return p + pad((n.length ? Math.max(...n) : 0) + 1);
+};
 const zoneLabel = g => g === '場面區收草' ? '場面收草' : g.replace(/割\(收\)草$|割草$/, '');
 const DW = {};   // 施工圖只暫存在記憶體，關掉頁面就清掉
 async function showDrawing(tid, no, z) {
@@ -558,6 +577,14 @@ function viewDoc(did) {
   const s = stage(d); const a = docAmount(d);
   const dls = {}; deadlines(d).forEach(x => (dls[x.k] = x));
   const ls = linesOf(d.id); const logs = logsOf(d.id); const rs = recsOf(d.id);
+  const DZ = [];
+  const docZones = l => {
+    const all = zonesOf(t.id);
+    const zs = lineZones(l).map(x => all.find(z => z.group === x[0] && z.code === x[1]) || { group: x[0], code: x[1], area: '' });
+    if (!zs.length) return '';
+    const tot = zs.reduce((a, z) => a + zonePart(z, l.itemNo), 0);
+    return `<tr><td colspan="4" style="border-top:0;padding-top:0"><details class="dz"><summary>施作區塊 ${zs.length} 處${tot ? '（' + area(Math.round(tot)) + ' m²）' : ''}</summary>${zs.map(z => { DZ.push(z); return `<a href="javascript:void 0" data-dz="${DZ.length - 1}"><span><b>${esc(zoneCode(z))}</b>${z.note ? ` <small class="mu">${esc(z.note)}</small>` : ''}</span><span class="mu" style="white-space:nowrap">${zonePart(z, l.itemNo) ? area(zonePart(z, l.itemNo)) + ' m²' : ''}${z.drawing ? ` <span style="color:${z.pos ? 'var(--bad)' : '#c4c8ce'}">${z.pos ? '📍' : '›'}</span>` : ''}</span></a>`; }).join('')}</details></td></tr>`;
+  };
   const due = (x) => x ? `<span class="${leftCls(x.left)}">${md(x.date)} 前（${leftText(x.left)}）</span>` : '';
   const dateRow = (f, label, hint) => `<div class="drow"><span class="l">${label}</span><input type="date" data-f="${f}" value="${esc(d[f] || '')}"><span class="x">${hint || ''}</span></div>`;
   $('#main').innerHTML = `
@@ -577,7 +604,7 @@ function viewDoc(did) {
     <h2>品項</h2>
     <div class="card" style="padding:6px 12px">
       <table><tr><th>項次 品名</th><th class="n">${t.docType === '訂購單' ? '訂購' : '通知'}</th><th class="n">實作</th><th class="n">金額</th></tr>
-      ${ls.map(l => { const it = item(d.tenderId, l.itemNo) || {}; const q = num(l.actualQty); return `<tr><td>${itemLabel(l.itemNo, it.name)}<br><small class="mu">${esc(it.unit)} · ${money(it.price || 0)}</small></td><td class="n">${l.qty}</td><td class="n">${q != null ? q : '–'}</td><td class="n">${money((q != null ? q : l.qty) * (it.price || 0))}</td></tr>`; }).join('') || '<tr><td colspan="4" class="mu">尚未選品項</td></tr>'}
+      ${ls.map(l => { const it = item(d.tenderId, l.itemNo) || {}; const q = num(l.actualQty); return `<tr><td>${itemLabel(l.itemNo, it.name)}<br><small class="mu">${esc(it.unit)} · ${money(it.price || 0)}</small></td><td class="n">${l.qty}</td><td class="n">${q != null ? q : '–'}</td><td class="n">${money((q != null ? q : l.qty) * (it.price || 0))}</td></tr>${docZones(l)}`; }).join('') || '<tr><td colspan="4" class="mu">尚未選品項</td></tr>'}
       <tr><td><b>合計</b></td><td></td><td></td><td class="n"><b>${money(a.act)}</b></td></tr></table>
       ${a.hasAct && a.act !== a.ord ? `<div class="mu" style="font-size:12px;padding:4px">發單金額 ${money(a.ord)}，合計依實作數量計算</div>` : ''}
     </div>
@@ -588,6 +615,7 @@ function viewDoc(did) {
     <div class="card" style="display:flex;align-items:center;gap:10px"><div style="flex:1;font-size:14px">${d.letterNo ? `已產生 ${esc((D.company || {}).prefix || '')}${esc(d.letterNo)}號` : d.doneDate ? '已完工，可以產生驗收函送出' : '<span class="mu">填完工日後產生</span>'}</div><a class="btn ${d.doneDate && !d.letterNo ? '' : 'sec'}" style="flex:0 0 auto" href="#/letter/${d.id}">${d.letterNo ? '重新產生' : '產生驗收函'}</a></div>
     <div class="btns"><a class="btn sec" href="#/edit/${d.id}">修改單據</a><a class="btn" href="#/log/${t.id}/${d.id}/${today()}">＋ 今日日誌</a></div>`;
   document.querySelectorAll('.drow input').forEach(inp => (inp.onchange = () => save('setDate', { id: d.id, field: inp.dataset.f, value: inp.value })));
+  document.querySelectorAll('[data-dz]').forEach(a => (a.onclick = () => { const z = DZ[+a.dataset.dz]; if (z.drawing) showDrawing(t.id, z.drawing, z); else toast('這個區塊沒有施工圖'); }));
 }
 
 /* ---------- 新增／修改單據 ---------- */
@@ -599,10 +627,17 @@ function viewEdit(id, kind) {
   $('#hbtn').textContent = '取消'; $('#hbtn').href = isNew ? `#/t/${t.id}` : `#/d/${d.id}`;
   header(isNew ? `新增${t.docType}` : `修改 ${d.no}`, t.name, t.id);
   const ls = {}; if (d) linesOf(d.id).forEach(l => (ls[l.itemNo] = l));
+  const ZI = {};
+  const zoneBox = (i, l) => {
+    const zs = zonesForItem(t.id, i.no); if (!zs.length) return '';
+    ZI[i.no] = zs;
+    const on = new Set(lineZones(l).map(x => x[0] + '|' + x[1]));
+    const n = zs.filter(z => on.has(z.group + '|' + z.code)).length;
+    const gs = [...new Set(zs.map(z => z.group))];
+    return `<details class="zsel" data-no="${i.no}"><summary>選區塊（已選 <span class="zn">${n}</span>／${zs.length}）</summary>${gs.map(g => `<div class="zg"><span>${esc(g)}</span><button type="button" data-za="${esc(g)}">全選／全不選</button></div>${zs.map((z, k) => z.group !== g ? '' : `<label class="zc"><input type="checkbox" data-zk="${k}" data-g="${esc(g)}" ${on.has(z.group + '|' + z.code) ? 'checked' : ''}><span><b>${esc(zoneCode(z))}</b>${z.note ? ` <small>${esc(z.note)}</small>` : ''}</span><small>${zonePart(z, i.no) ? area(zonePart(z, i.no)) + ' m²' : '現地丈量'}</small></label>`).join('')}`).join('')}</details>`;
+  };
   const ord = {}; docsOf(t.id).forEach(x => { if (!d || x.id !== d.id) linesOf(x.id).forEach(l => (ord[l.itemNo] = (ord[l.itemNo] || 0) + (Number(l.qty) || 0))); });
-  const yr = +(today() > t.start ? today() : t.start).slice(0, 4) - 1911;
-  const nos = docsOf(t.id).map(x => (String(x.no).match(/(\d+)\D*$/) || [])[1]).filter(Boolean).map(Number);
-  const nextNo = `${yr}-${pad((nos.length ? Math.max(...nos) : 0) + 1)}`;
+  const nextNo = autoDocNo(today(), t);
   const v = d || { no: nextNo, title: '', category: '', issueDate: today(), workDays: '', note: '' };
   $('#main').innerHTML = `
     <div class="card">
@@ -620,7 +655,7 @@ function viewEdit(id, kind) {
     <div class="card" style="padding:2px 14px" id="f_items">${itemsOf(t.id).map(i => {
       const l = ls[i.no]; const est = num(i.estQty); const left = est != null ? Math.round((est - (ord[i.no] || 0)) * 100) / 100 : null;
       return `<div class="chk" data-no="${i.no}"><input type="checkbox" ${l ? 'checked' : ''}><div class="m">${itemLabel(i.no, i.name)}<span>${esc(i.unit)} · ${money(i.price)}${left != null ? ' · 剩 ' + left : ''}</span></div>
-        <input class="q" data-k="qty" inputmode="decimal" placeholder="數量" value="${l ? esc(l.qty) : ''}">${d ? `<input class="q" data-k="act" inputmode="decimal" placeholder="實作" value="${l && l.actualQty !== '' ? esc(l.actualQty) : ''}" style="width:70px">` : ''}</div>`;
+        <input class="q" data-k="qty" inputmode="decimal" placeholder="數量" value="${l ? esc(l.qty) : ''}">${d ? `<input class="q" data-k="act" inputmode="decimal" placeholder="實作" value="${l && l.actualQty !== '' ? esc(l.actualQty) : ''}" style="width:70px">` : ''}</div>${zoneBox(i, l)}`;
     }).join('')}</div>
     <div class="card" style="display:flex;justify-content:space-between"><span>本單金額</span><b id="f_sum">$0</b></div>
     <div class="btns">${d ? '<button class="btn del" id="f_del">刪除</button>' : ''}<button class="btn" id="f_save">儲存${esc(t.docType)}</button></div>`;
@@ -636,7 +671,25 @@ function viewEdit(id, kind) {
     $('#f_auto').textContent = issue ? `自動計算：回覆期限 ${t.replyDays ? md(addDays(issue, t.replyDays)) : '–'}${days ? ` · 工期 ${days} 日（從進場日起算）` : ''}` : '';
   };
   box.addEventListener('input', e => { if (e.target.classList.contains('q')) { const c = e.target.closest('.chk').querySelector('input[type=checkbox]'); c.checked = !!(e.target.closest('.chk').querySelector('[data-k=qty]').value || (e.target.dataset.k === 'act' && e.target.value)); } calc(); });
-  box.addEventListener('change', calc);
+  const zoneQty = det => {
+    const no = Number(det.dataset.no), zs = ZI[no], it = item(t.id, no) || {};
+    const ticked = [...det.querySelectorAll('[data-zk]')].filter(c => c.checked).map(c => zs[+c.dataset.zk]);
+    det.querySelector('.zn').textContent = ticked.length;
+    const r = det.previousElementSibling, q = r.querySelector('[data-k=qty]');
+    q.value = !ticked.length ? '' : /公頃/.test(it.unit) ? String(Math.round(ticked.reduce((a, z) => a + zonePart(z, no), 0) / 10000 * 10000) / 10000) : /m²|平方公尺/.test(it.unit) ? String(Math.round(ticked.reduce((a, z) => a + zonePart(z, no), 0) * 100) / 100) : '1';
+    r.querySelector('input[type=checkbox]').checked = !!ticked.length || !!(r.querySelector('[data-k=act]') || {}).value;
+  };
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-za]'); if (!b) return;
+    const det = b.closest('.zsel'); const cs = [...det.querySelectorAll('[data-zk]')].filter(c => c.dataset.g === b.dataset.za);
+    const all = cs.every(c => c.checked); cs.forEach(c => (c.checked = !all));
+    zoneQty(det); dirty = true; calc();
+  });
+  box.addEventListener('change', e => { if (e.target.dataset.zk != null) { zoneQty(e.target.closest('.zsel')); dirty = true; } calc(); });
+  if (isNew) {
+    let autoNo = $('#f_no').value;
+    $('#f_issue').addEventListener('input', () => { if ($('#f_no').value === autoNo) $('#f_no').value = autoNo = autoDocNo($('#f_issue').value, t) || autoNo; });
+  }
   $('#main').addEventListener('input', () => (dirty = true));
   ['f_issue', 'f_days'].forEach(k => ($('#' + k).oninput = calc));
   calc();
@@ -646,7 +699,9 @@ function viewEdit(id, kind) {
       if (!r.querySelector('input[type=checkbox]').checked) return;
       const q = num(r.querySelector('[data-k=qty]').value); const a = r.querySelector('[data-k=act]');
       if (!q && !(a && num(a.value))) return;
-      lines.push({ itemNo: Number(r.dataset.no), qty: q || 0, actualQty: a && a.value !== '' ? num(a.value) : '' });
+      const det = r.nextElementSibling && r.nextElementSibling.classList.contains('zsel') ? r.nextElementSibling : null;
+      const zones = det ? [...det.querySelectorAll('[data-zk]')].filter(c => c.checked).map(c => { const z = ZI[r.dataset.no][+c.dataset.zk]; return [z.group, z.code]; }) : [];
+      lines.push({ itemNo: Number(r.dataset.no), qty: q || 0, actualQty: a && a.value !== '' ? num(a.value) : '', zones });
       names.push(item(t.id, r.dataset.no).name);
     });
     if (!lines.length) return toast('請至少勾選一個品項並輸入數量');
