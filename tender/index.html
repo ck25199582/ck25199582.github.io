@@ -102,7 +102,7 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .crew .abt{border:0;background:none;color:var(--pri);font-size:13px;padding:2px 0;font-family:inherit;text-align:left;cursor:pointer}
 .crew .ac{display:none;width:100%;padding-left:32px;margin-bottom:2px}.crew.on.aco .ac{display:flex}
 .crew.seg{border-top:1px dashed var(--line);padding-left:10px}.crew .sg{white-space:nowrap}.crew .sg{font-size:14px;color:var(--muted)}.crew .rm{border:0;background:none;color:var(--muted);font-size:15px;padding:0 4px;cursor:pointer;width:22px}
-.crew .ab{gap:14px}.crew.on .ab{display:flex}.crew .sp{color:var(--muted)}
+.crew .ab{gap:14px}.crew .abt.dim{color:var(--muted)}.crew.on .ab{display:flex}.crew .sp{color:var(--muted)}
 .crew .ac .chip{padding:4px 10px;font-size:13px}.crew .ac .rs{border-style:dashed;color:var(--muted)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{padding:7px 12px;border-radius:99px;border:1px solid #cfd3d8;background:#fff;font-size:14px;cursor:pointer;font-family:inherit;color:inherit}
@@ -812,7 +812,7 @@ function viewLog(tid, did, date, kind) {
           <div class="d"><select data-k="machine">${opt(machines, c ? c.machine : (m1 || NO_MACHINE))}</select><button type="button" class="tm">${s0}–${e0}</button></div>
           <div class="t"><select data-k="start">${opt(TIMES, s0)}</select><span>–</span><select data-k="end">${opt(TIMES, e0)}</select></div>${AR.length ? `
           <div class="ab"><button type="button" class="abt"></button>${seg ? '' : '<button type="button" class="abt sp">＋ 分時段</button>'}</div>
-          <div class="ac chips" data-ov="${ov ? 1 : ''}"><button type="button" class="chip rs">跟今天一樣</button>${[...new Set([...AR, ...(ov || [])])].map(a => `<button type="button" class="chip a ${ov && ov.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; };
+          <div class="ac chips" data-ov="${ov ? 1 : ''}"><button type="button" class="chip rs">↺ 還原</button>${[...new Set([...AR, ...(ov || [])])].map(a => `<button type="button" class="chip a ${ov && ov.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; };
     $('#main').innerHTML = `
       <div class="card">
         ${quick ? `<label style="margin-top:0">標案</label><select id="l_t">${tenders.map(x => `<option value="${x.id}" ${x.id === st.t ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
@@ -846,7 +846,7 @@ function viewLog(tid, did, date, kind) {
     const tmLabel = c => (c.querySelector('.tm').textContent = c.querySelector('[data-k=start]').value + '–' + c.querySelector('[data-k=end]').value);
     const dayOn = () => [...document.querySelectorAll('#l_area .chip.on')].map(x => x.textContent);
     const abLabel = c => { const ac = c.querySelector('.ac'); if (!ac) return; const xs = [...ac.querySelectorAll('.chip.a.on')].map(x => x.textContent);
-      c.querySelector('.abt').textContent = ac.dataset.ov ? '工作區域：' + (xs.join('、') || '（沒選）') + ' ✎' : '工作區域：跟今天一樣 ✎'; };
+      c.querySelector('.abt').textContent = ac.dataset.ov ? '工作區域：' + (xs.join('、') || '（沒選）') + ' ✎' : '✎ 個別區域'; c.querySelector('.abt').classList.toggle('dim', !ac.dataset.ov); };
     document.querySelectorAll('.crew').forEach(abLabel);
     $('#l_crew').onclick = e => {
       const c = e.target.closest('.crew'); if (!c) return;
