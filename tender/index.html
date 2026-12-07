@@ -101,6 +101,8 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .crew .ab{display:none;width:100%;padding-left:32px}.crew.on .ab{display:block}
 .crew .abt{border:0;background:none;color:var(--pri);font-size:13px;padding:2px 0;font-family:inherit;text-align:left;cursor:pointer}
 .crew .ac{display:none;width:100%;padding-left:32px;margin-bottom:2px}.crew.on.aco .ac{display:flex}
+.crew.seg{border-top:1px dashed var(--line);padding-left:10px}.crew .sg{white-space:nowrap}.crew .sg{font-size:14px;color:var(--muted)}.crew .rm{border:0;background:none;color:var(--muted);font-size:15px;padding:0 4px;cursor:pointer;width:22px}
+.crew .ab{gap:14px}.crew.on .ab{display:flex}.crew .sp{color:var(--muted)}
 .crew .ac .chip{padding:4px 10px;font-size:13px}.crew .ac .rs{border-style:dashed;color:var(--muted)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{padding:7px 12px;border-radius:99px;border:1px solid #cfd3d8;background:#fff;font-size:14px;cursor:pointer;font-family:inherit;color:inherit}
@@ -242,6 +244,7 @@ const area = n => Number(n).toLocaleString('zh-TW', { maximumFractionDigits: 2 }
 const sumAmt = xs => xs.reduce((a, x) => a + (Number(x.amount) || 0), 0);
 const logsOf = did => D.logs.filter(l => l.docId === did).sort((a, b) => b.date.localeCompare(a.date));
 const recsOf = (did, date) => D.records.filter(r => r.docId === did && (!date || r.date === date));
+const headsOf = rs => new Set(rs.map(r => r.date + '|' + r.person)).size;  // 同一人同一天分幾段都算 1 人次
 const hoursOf = rs => Math.round(rs.reduce((a, r) => a + (Number(r.hours) || 0), 0) * 10) / 10;
 
 function docAmount(d) {
@@ -448,7 +451,7 @@ function tabLogs(t) {
     ${rangeBox(rk)}
     <div class="card" style="padding:4px 14px">${logs.map(l => {
       const d = doc(l.docId); const rs = recsOf(l.docId, l.date);
-      return `<a class="row" href="#/log/${t.id}/${l.docId}/${l.date}"><div class="m"><b>${roc(l.date)} ${esc(l.shift)}</b><span>${esc(d.no)} ${esc(d.title)}${l.content ? ' · ' + esc(String(l.content).split('\n')[0]) : ''}</span></div><div class="r"><span class="pill s1">${rs.length} 人 ${hoursOf(rs)} 時</span></div></a>`;
+      return `<a class="row" href="#/log/${t.id}/${l.docId}/${l.date}"><div class="m"><b>${roc(l.date)} ${esc(l.shift)}</b><span>${esc(d.no)} ${esc(d.title)}${l.content ? ' · ' + esc(String(l.content).split('\n')[0]) : ''}</span></div><div class="r"><span class="pill s1">${headsOf(rs)} 人 ${hoursOf(rs)} 時</span></div></a>`;
     }).join('') || '<div class="empty">還沒有日誌</div>'}</div>`;
 }
 
@@ -643,8 +646,8 @@ function viewDoc(did) {
       <tr><td><b>合計</b></td><td></td><td></td><td class="n"><b>${money(a.act)}</b></td></tr></table>
       ${a.hasAct && a.act !== a.ord ? `<div class="mu" style="font-size:12px;padding:4px">發單金額 ${money(a.ord)}，合計依實作數量計算</div>` : ''}
     </div>
-    <h2>日誌與出工（${logs.length} 天 · ${rs.length} 人次 · ${hoursOf(rs)} 工時）</h2>
-    <div class="card" style="padding:4px 14px">${logs.map(l => { const r = recsOf(d.id, l.date); return `<a class="row" href="#/log/${t.id}/${d.id}/${l.date}"><div class="m"><b>${roc(l.date)} ${esc(l.shift)}</b><span>${esc(r.map(x => x.person).join('、')) || '無出工'}${l.content ? ' · ' + esc(String(l.content).split('\n')[0]) : ''}</span></div><div class="r"><span class="pill s1">${hoursOf(r)} 時</span></div></a>`; }).join('') || '<div class="empty">還沒有日誌</div>'}</div>
+    <h2>日誌與出工（${logs.length} 天 · ${headsOf(rs)} 人次 · ${hoursOf(rs)} 工時）</h2>
+    <div class="card" style="padding:4px 14px">${logs.map(l => { const r = recsOf(d.id, l.date); return `<a class="row" href="#/log/${t.id}/${d.id}/${l.date}"><div class="m"><b>${roc(l.date)} ${esc(l.shift)}</b><span>${esc([...new Set(r.map(x => x.person))].join('、')) || '無出工'}${l.content ? ' · ' + esc(String(l.content).split('\n')[0]) : ''}</span></div><div class="r"><span class="pill s1">${hoursOf(r)} 時</span></div></a>`; }).join('') || '<div class="empty">還沒有日誌</div>'}</div>
     ${(() => { const xs = expOf(t.id).filter(x => x.docId === d.id); return xs.length ? `<h2>支出（${money(sumAmt(xs))}）</h2><div class="card" style="padding:4px 14px">${xs.map(expRow).join('')}</div>` : ''; })()}
     <h2>驗收函</h2>
     <div class="card" style="display:flex;align-items:center;gap:10px"><div style="flex:1;font-size:14px">${d.letterNo ? `已產生 ${esc((D.company || {}).prefix || '')}${esc(d.letterNo)}號` : d.doneDate ? '已完工，可以產生驗收函送出' : '<span class="mu">填完工日後產生</span>'}</div><a class="btn ${d.doneDate && !d.letterNo ? '' : 'sec'}" style="flex:0 0 auto" href="#/letter/${d.id}">${d.letterNo ? '重新產生' : '產生驗收函'}</a></div>
@@ -784,7 +787,8 @@ function viewLog(tid, did, date, kind) {
     const t = tender(st.t); const d = doc(st.d);
     header(quick ? '快速記錄' : '施工日誌', t.name, quick ? null : t.id);
     const log = d ? D.logs.find(l => l.docId === d.id && l.date === st.date) : null;
-    const crew = {}; if (d) recsOf(d.id, st.date).forEach(r => (crew[r.person] = r));
+    const segs = {}; if (d) recsOf(d.id, st.date).slice().sort((a, b) => String(a.start).localeCompare(String(b.start))).forEach(r => (segs[r.person] = segs[r.person] || []).push(r));
+    const crew = {}; Object.keys(segs).forEach(n => (crew[n] = segs[n][0]));
     const shift = log ? log.shift : (Number((crew[Object.keys(crew)[0]] || {}).start?.slice(0, 2)) >= 15 ? '夜間' : '日間');
     const [ds, de] = SHIFTS[shift] || SHIFTS['日間'];
     const people = [...D.people.map(p => p.name)]; Object.keys(crew).forEach(n => { if (!people.includes(n)) people.push(n); });
@@ -795,12 +799,20 @@ function viewLog(tid, did, date, kind) {
     const AR = [...new Set(AREAS)];
     // 每人的區域；最多人一樣的那組當作「今天的工作區域」，其他人算個別指定
     const areasOf = c => { const m = String((c && c.note) || '').split('｜區域：')[1]; return m ? m.split('、') : []; };
-    const cnt = {}; Object.values(crew).forEach(c => { const k = areasOf(c).join('、'); cnt[k] = (cnt[k] || 0) + 1; });
+    const cnt = {}; Object.values(segs).flat().forEach(c => { const k = areasOf(c).join('、'); cnt[k] = (cnt[k] || 0) + 1; });
     const dayKey = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '';
     const dayAreas = dayKey ? dayKey.split('、') : [];
     const ovOf = c => c && areasOf(c).join('、') !== dayKey ? areasOf(c) : null;
     const machines = [NO_MACHINE, ...D.machines.map(m => m.name).filter(n => n !== NO_MACHINE)];
     const opt = (list, v) => list.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('') + (v && !list.includes(v) ? `<option selected>${esc(v)}</option>` : '');
+    // 一列出工：seg=true 是同一人的第 2、3 段時間（不同區域）
+    const crewRow = (n, c, seg, s1, e1, m1) => { const s0 = s1 || (c ? c.start : ds), e0 = e1 || (c ? c.end : de);
+      const ov = seg && !c ? [] : ovOf(c);
+      return `<div class="crew ${c || seg ? 'on' : ''} ${seg ? 'seg' : ''}" data-p="${esc(n)}">${seg ? `<span class="h sg"><button type="button" class="rm" aria-label="刪除這段">✕</button><span>另一段</span></span>` : `<label class="h"><input type="checkbox" ${c ? 'checked' : ''}><b>${esc(n)}</b></label>`}
+          <div class="d"><select data-k="machine">${opt(machines, c ? c.machine : (m1 || NO_MACHINE))}</select><button type="button" class="tm">${s0}–${e0}</button></div>
+          <div class="t"><select data-k="start">${opt(TIMES, s0)}</select><span>–</span><select data-k="end">${opt(TIMES, e0)}</select></div>${AR.length ? `
+          <div class="ab"><button type="button" class="abt"></button>${seg ? '' : '<button type="button" class="abt sp">＋ 分時段</button>'}</div>
+          <div class="ac chips" data-ov="${ov ? 1 : ''}"><button type="button" class="chip rs">跟今天一樣</button>${[...new Set([...AR, ...(ov || [])])].map(a => `<button type="button" class="chip a ${ov && ov.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; };
     $('#main').innerHTML = `
       <div class="card">
         ${quick ? `<label style="margin-top:0">標案</label><select id="l_t">${tenders.map(x => `<option value="${x.id}" ${x.id === st.t ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
@@ -819,14 +831,7 @@ function viewLog(tid, did, date, kind) {
       ${AR.length ? `<h2>今天的工作區域（出工人員都套用）</h2>
       <div class="card" style="padding:10px 12px" id="l_area"><div class="chips">${[...new Set([...AR, ...dayAreas])].map(a => `<button type="button" class="chip ${dayAreas.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div></div>` : ''}
       <h2>出工人員（勾選即出工，會同步到機具人員登記系統）</h2>
-      <div class="card" style="padding:2px 14px" id="l_crew">${people.map(n => {
-        const c = crew[n]; const s0 = c ? c.start : ds, e0 = c ? c.end : de;
-        return `<div class="crew ${c ? 'on' : ''}" data-p="${esc(n)}"><label class="h"><input type="checkbox" ${c ? 'checked' : ''}><b>${esc(n)}</b></label>
-          <div class="d"><select data-k="machine">${opt(machines, c ? c.machine : NO_MACHINE)}</select><button type="button" class="tm">${s0}–${e0}</button></div>
-          <div class="t"><select data-k="start">${opt(TIMES, s0)}</select><span>–</span><select data-k="end">${opt(TIMES, e0)}</select></div>${AR.length ? (() => { const ov = ovOf(c); return `
-          <div class="ab"><button type="button" class="abt"></button></div>
-          <div class="ac chips" data-ov="${ov ? 1 : ''}"><button type="button" class="chip rs">跟今天一樣</button>${[...new Set([...AR, ...(ov || [])])].map(a => `<button type="button" class="chip a ${ov && ov.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div>`; })() : ''}</div>`;
-      }).join('') || '<div class="empty">機具人員登記系統裡還沒有人員</div>'}</div>
+      <div class="card" style="padding:2px 14px" id="l_crew">${people.map(n => crewRow(n, crew[n], false) + (segs[n] || []).slice(1).map(c => crewRow(n, c, true)).join('')).join('') || '<div class="empty">機具人員登記系統裡還沒有人員</div>'}</div>
       <div class="mu" style="font-size:12px;padding:0 6px 12px;line-height:1.6">工時扣除 12:00–13:00 午休，與機具人員登記系統的算法相同。這裡勾的人會出現在那邊；那邊登記時選了這張單據的，也會出現在這裡。</div>
       <div class="btns">${log ? '<button class="btn del" id="l_del">刪除</button>' : ''}<button class="btn" id="l_save" ${d ? '' : 'disabled'}>儲存日誌</button></div>`;
 
@@ -846,6 +851,17 @@ function viewLog(tid, did, date, kind) {
     $('#l_crew').onclick = e => {
       const c = e.target.closest('.crew'); if (!c) return;
       if (e.target.classList.contains('tm')) c.classList.toggle('tmo');
+      else if (e.target.classList.contains('sp')) {
+        // 加一段：接在這人最後一段後面，上一段到 12:00、新的一段 13:00 到原本的結束
+        let last = c; while (last.nextElementSibling && last.nextElementSibling.classList.contains('seg')) last = last.nextElementSibling;
+        const ps = last.querySelector('[data-k=start]'), pe = last.querySelector('[data-k=end]'); const endWas = pe.value;
+        let ns = endWas, ne = de;
+        if (ps.value < '12:00' && endWas > '13:00') { pe.value = '12:00'; tmLabel(last); ns = '13:00'; ne = endWas; }
+        last.insertAdjacentHTML('afterend', crewRow(c.dataset.p, null, true, ns, ne, c.querySelector('[data-k=machine]').value));
+        const nw = last.nextElementSibling; nw.classList.add('aco'); abLabel(nw);
+        if (!c.querySelector('.ac').dataset.ov) { const on = dayOn(); const ac = c.querySelector('.ac'); ac.dataset.ov = '1'; ac.querySelectorAll('.chip.a').forEach(x => x.classList.toggle('on', on.includes(x.textContent))); abLabel(c); }
+        dirty = true;
+      } else if (e.target.classList.contains('rm')) { c.remove(); dirty = true; }
       else if (e.target.classList.contains('abt')) {
         const ac = c.querySelector('.ac'); if (!ac.dataset.ov) { const on = dayOn(); ac.querySelectorAll('.chip.a').forEach(x => x.classList.toggle('on', on.includes(x.textContent))); }
         c.classList.toggle('aco');
@@ -854,15 +870,19 @@ function viewLog(tid, did, date, kind) {
     };
     $('#l_crew').addEventListener('change', e => { if (e.target.dataset.k === 'start' || e.target.dataset.k === 'end') tmLabel(e.target.closest('.crew')); });
     if ($('#l_area')) $('#l_area').onclick = e => { if (e.target.classList.contains('chip')) { e.target.classList.toggle('on'); dirty = true; } };
-    $('#l_crew').onchange = e => { if (e.target.type === 'checkbox') e.target.closest('.crew').classList.toggle('on', e.target.checked); dirty = true; };
+    $('#l_crew').onchange = e => { if (e.target.type === 'checkbox') { const c = e.target.closest('.crew'); c.classList.toggle('on', e.target.checked);
+      if (!e.target.checked) while (c.nextElementSibling && c.nextElementSibling.classList.contains('seg')) c.nextElementSibling.remove(); } dirty = true; };
     $('#main').oninput = () => (dirty = true);
     $('#l_save').onclick = () => {
       if (!st.d) return toast('請先選單據');
       const crewOut = [...document.querySelectorAll('.crew.on')].map(c => ({ person: c.dataset.p, machine: c.querySelector('[data-k=machine]').value, start: c.querySelector('[data-k=start]').value, end: c.querySelector('[data-k=end]').value, areas: (ac => ac && ac.dataset.ov ? [...ac.querySelectorAll('.chip.a.on')].map(x => x.textContent) : dayOn())(c.querySelector('.ac')) }));
       const bad = crewOut.find(c => c.start === c.end); if (bad) return toast(`${bad.person} 的開始和結束時間相同`);
+      const lap = crewOut.find((c, i) => crewOut.some((o, j) => j !== i && o.person === c.person && c.start < c.end && o.start < o.end && c.start < o.end && o.start < c.end));
+      if (lap) return toast(`${lap.person} 有兩段時間重疊`);
+      const nP = new Set(crewOut.map(c => c.person)).size;
       const logOut = { docId: st.d, date: st.date, shift: $('#l_shift').value, weather: $('#l_weather').value.trim(), content: $('#l_content').value.trim(), safety: log ? log.safety || '' : '' };
       store.set('td_last_t', st.t); store.set('td_last_d', st.d);
-      api('saveLog', { log: logOut, crew: crewOut }).then(res => { D = res; dirty = false; toast(`已儲存，${crewOut.length} 人出工`); location.hash = quick ? '#/' : `#/d/${st.d}`; }).catch(e => toast(e.message));
+      api('saveLog', { log: logOut, crew: crewOut }).then(res => { D = res; dirty = false; toast(`已儲存，${nP} 人出工`); location.hash = quick ? '#/' : `#/d/${st.d}`; }).catch(e => toast(e.message));
     };
     if (log) $('#l_del').onclick = () => { if (confirm(`刪除 ${roc(st.date)} 的日誌？這天的出工紀錄也會從機具人員登記系統刪除。`)) save('deleteLog', { id: log.id }, `#/d/${st.d}`); };
   };
