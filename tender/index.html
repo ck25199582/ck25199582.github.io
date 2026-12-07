@@ -397,6 +397,14 @@ function tabHome(t) {
         return `<div class="mu" style="font-size:12px;margin-top:8px;display:grid;gap:2px">${ys.map(y => { const xs = ds.filter(d => String(d.issueDate).startsWith(y)); const o = xs.reduce((a, d) => a + docAmount(d).ord, 0), c = xs.filter(d => d.acceptDate).reduce((a, d) => a + docAmount(d).act, 0); return `<div style="display:flex;justify-content:space-between"><span>${y - 1911} 年 · ${xs.length} 張</span><span>發單 ${wan(o)} · 驗收 ${wan(c)}</span></div>`; }).join('')}</div>`;
       })()}
     </div>
+    ${(() => { // 放行名冊（只顯示姓名，完整資料在雲端硬碟原檔）
+      const rs = (D.rosters || []).filter(r => r.client === t.client); if (!rs.length) return '';
+      const months = [...new Set(rs.map(r => r.month))].sort().reverse(); const m = months[0];
+      const xs = rs.filter(r => r.month === m).sort((a, b) => a.no - b.no); const f = (xs.find(r => r.fileId) || {}).fileId;
+      return `<details class="card" style="padding:4px 14px;margin-top:8px"><summary style="padding:10px 0;font-weight:700;cursor:pointer">放行名冊 <small class="mu">${esc(m)} · ${xs.length} 人</small></summary>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 10px">${xs.map(r => `<span class="pill s1" style="font-size:14px;padding:4px 10px">${esc(r.name)}</span>`).join('')}</div>
+        ${f ? `<a class="btn sec" style="display:block;text-align:center;margin:4px 0 12px" href="https://drive.google.com/file/d/${encodeURIComponent(f)}/view" target="_blank" rel="noopener">開原檔（含身分證、電話）</a>` : ''}</details>`;
+    })()}
     <h2>需要處理</h2>
     ${al.map(({ d, x }) => `<a class="alert ${x.left <= 1 ? 'bad' : 'warn'}" href="#/d/${d.id}"><span>${x.k === 'reply' ? '⏰' : x.k === 'report' ? '📋' : '🛠'}</span><div><em>${esc(d.no)} ${x.label}${leftText(x.left)}</em>（${md(x.date)}）<br><span style="font-size:12px">${esc(d.title)} · ${x.hint}</span></div></a>`).join('') || '<div class="card empty" style="padding:12px">目前沒有快到期的事項</div>'}
     <h2>進行中的${esc(t.docType)}</h2>
