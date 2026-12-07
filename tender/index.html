@@ -225,7 +225,7 @@ const item = (tid, no) => D.items.find(i => i.tenderId === tid && Number(i.no) =
 const itemLabel = (no, name) => /^\d/.test(name || '') ? esc(name) : `${no} ${esc(name)}`;
 const linesOf = did => D.lines.filter(l => l.docId === did).sort((a, b) => a.itemNo - b.itemNo);
 const docsOf = tid => D.docs.filter(d => d.tenderId === tid).sort((a, b) => (b.issueDate || '').localeCompare(a.issueDate || '') || String(b.no).localeCompare(String(a.no)));
-const expOf = tid => (D.expenses || []).filter(x => x.tenderId === tid).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
+const expOf = tid => [...(D.expenses || []), ...(D.fuel || [])].filter(x => x.tenderId === tid).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt)));
 // 起訖日期篩選（共用月曆），key 用來記住各分頁的選擇
 function rangeBox(key) {
   const [f, t] = (store.get(key) || '|').split('|');
@@ -259,7 +259,7 @@ function docAmount(d) {
 function stage(d) { return d.acceptDate ? 4 : d.doneDate ? 3 : d.enterDate ? 2 : d.replyDate ? 1 : 0; }
 function statusPill(d) {
   const s = stage(d), t = tender(d.tenderId);
-  const txt = [t && t.docType === '訂購單' ? '已訂購' : '已通知', '已回覆', '施工中', d.reportDate ? '已報驗' : '待報驗', '已驗收'][s];
+  const txt = [t && t.docType === '訂購單' ? '已訂購' : '已通知', '已回覆', '施工中', d.reportDate ? '已報驗' : '待報驗', d.paidDate ? '已到帳' : d.billDate ? '已請款' : '已驗收'][s];
   const cls = ['s0', 's1', 's2', d.reportDate ? 's1' : 's2', 's3'][s];
   return `<span class="pill ${cls}">${txt}</span>`;
 }
@@ -394,6 +394,16 @@ function tabHome(t) {
       <div class="kpi"><span>已支出</span><b>${wan(sumAmt(expOf(t.id)))}</b></div>
       <div class="kpi"><span>已驗收 − 支出</span><b style="color:${acc - sumAmt(expOf(t.id)) < 0 ? 'var(--bad)' : 'var(--ok)'}">${acc - sumAmt(expOf(t.id)) < 0 ? '−' : ''}${wan(Math.abs(acc - sumAmt(expOf(t.id))))}</b></div>
     </a>
+    ${(() => { // 請款／到帳／契約剩餘
+      const billed = ds.filter(d => d.billDate).reduce((a, d) => a + docAmount(d).act, 0), paid = ds.filter(d => d.paidDate).reduce((a, d) => a + docAmount(d).act, 0);
+      const bud = Number(t.budget), left = bud - ord;
+      if (!billed && !bud) return '';
+      return `<div class="kpis" style="margin-top:8px">
+        <div class="kpi"><span>已請款</span><b>${wan(billed)}</b></div>
+        <div class="kpi"><span>已到帳</span><b style="color:${paid < billed ? 'var(--warn)' : 'inherit'}">${wan(paid)}</b></div>
+        ${bud ? `<div class="kpi"><span>還可發單</span><b style="color:${left < bud * 0.1 ? 'var(--bad)' : 'inherit'}">${left < 0 ? '−' : ''}${wan(Math.abs(left))}</b></div>` : `<div class="kpi"><span>未到帳</span><b>${wan(billed - paid)}</b></div>`}
+      </div>${bud && left < bud * 0.1 ? `<div class="alert ${left < 0 ? 'bad' : 'warn'}" style="margin-top:8px"><span>💰</span><div><em>${left < 0 ? '已超過契約金額' : '契約金額快用完了'}</em><br><span style="font-size:12px">契約 ${wan(bud)}，已發單 ${wan(ord)}</span></div></div>` : ''}`;
+    })()}
     <div class="card" style="margin-top:8px;padding:10px 14px">
       <div style="display:flex;justify-content:space-between;font-size:12px" class="mu"><span>契約期間 ${roc(t.start)} – ${roc(t.end)}</span><span>${est ? `已驗收 ${(acc / est * 100).toFixed(1)}%` : `已過 ${Math.round(gone / span * 100)}%`}</span></div>
       <div class="bar">${est ? `<i style="width:${Math.min(100, ord / est * 100)}%;background:#bcd3ee"></i><i style="width:${Math.min(100, acc / est * 100)}%;background:var(--pri)"></i>` : `<i style="width:${gone / span * 100}%;background:#bcd3ee"></i>`}</div>
@@ -622,6 +632,9 @@ function viewDoc(did) {
       ${dateRow('doneDate', '完工日', due(dls.work))}
       ${dateRow('reportDate', '報驗日', due(dls.report))}
       ${dateRow('acceptDate', '驗收日', '')}
+      ${dateRow('billDate', '請款日', '')}
+      <div class="drow"><span class="l">發票號碼</span><input data-f="invoiceNo" value="${esc(d.invoiceNo || '')}" placeholder="例：ZZ08324403"><span class="x"></span></div>
+      ${dateRow('paidDate', '到帳日', '')}
     </div>
     <h2>品項</h2>
     <div class="card" style="padding:6px 12px">
@@ -942,7 +955,8 @@ function viewLetter(did) {
 
 function expRow(x) {
   const d = x.docId ? doc(x.docId) : null;
-  return `<a class="row" href="#/exp/${x.id}"><div class="m"><b>${esc(x.item || x.category)}</b><span>${md(x.date)} · ${esc(x.category)}${x.vendor ? ' · ' + esc(x.vendor) : ''}${d ? ' · ' + esc(d.no) : ''}</span></div><div class="amt">${money(Number(x.amount) || 0)}</div></a>`;
+  const inner = `<div class="m"><b>${esc(x.item || x.category)}</b><span>${md(x.date)} · ${esc(x.category)}${x.vendor ? ' · ' + esc(x.vendor) : ''}${d ? ' · ' + esc(d.no) : ''}${x.fuel ? ' · 來自機具人員登記' : ''}</span></div><div class="amt">${money(Number(x.amount) || 0)}</div>`;
+  return x.fuel ? `<div class="row">${inner}</div>` : `<a class="row" href="#/exp/${x.id}">${inner}</a>`;
 }
 
 function tabExpenses(t) {
