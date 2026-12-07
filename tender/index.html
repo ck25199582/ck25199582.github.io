@@ -431,8 +431,29 @@ function tabItems(t) {
 
 /* ---------- 區塊與施工圖 ---------- */
 
+// 區塊金額：公頃計價＝面積×單價；按次計價＝依面積比例分攤該次金額
+function zoneParts(z) {
+  return String(z.items || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const [no, a] = x.split(':'); return { no: Number(no), a: a != null ? Number(a) : Number(z.area) || 0 }; });
+}
+function zoneMoney(tid) {
+  const zs = zonesOf(tid), den = {}, out = new Map();
+  zs.forEach(z => zoneParts(z).forEach(p => (den[p.no] = (den[p.no] || 0) + p.a)));
+  zs.forEach(z => {
+    const parts = zoneParts(z).map(p => {
+      const it = item(tid, p.no); if (!it || !Number(it.price)) return null;
+      const perHa = /公頃/.test(it.unit);
+      const amt = perHa ? p.a / 10000 * Number(it.price) : (den[p.no] ? p.a / den[p.no] * Number(it.price) : 0);
+      return { name: it.name, amt, perHa };
+    }).filter(Boolean);
+    out.set(z, { parts, total: parts.reduce((a, x) => a + x.amt, 0) });
+  });
+  return out;
+}
+
 function tabZones(t) {
   const zs = zonesOf(t.id), dws = drawingsOf(t.id);
+  const zm = zoneMoney(t.id); const zsum = xs => xs.reduce((a, z) => a + (zm.get(z) ? zm.get(z).total : 0), 0);
+  const zamt = n => '$' + Math.round(n).toLocaleString('zh-TW');
   const groups = [...new Set(zs.map(z => z.group))];
   const g = store.get('td_zg_' + t.id) || '';
   const q = (store.get('td_zq_' + t.id) || '').trim();
@@ -442,15 +463,16 @@ function tabZones(t) {
   const total = xs => xs.reduce((a, z) => a + (Number(z.area) || 0), 0);
   $('#main').innerHTML = `
     ${zs.length ? `
-    <div class="kpis" style="grid-template-columns:1fr 1fr"><div class="kpi"><span>${g ? esc(g) : '全部區塊'}</span><b>${show.length} 區</b></div><div class="kpi"><span>面積合計</span><b>${area(total(show))} m²</b></div></div>
+    <div class="kpis"><div class="kpi"><span>${g ? esc(zoneLabel(g)) : '全部區塊'}</span><b>${show.length} 區</b></div><div class="kpi"><span>面積合計</span><b style="font-size:15px">${area(Math.round(total(show)))} m²</b></div><div class="kpi"><span>做一次約</span><b style="font-size:15px">${zamt(zsum(show))}</b></div></div>
     <div class="card" style="padding:8px;margin-top:8px"><input id="zq" type="search" placeholder="🔍 搜尋編號或地點，例如 機堡、02KA" value="${esc(q)}" style="border:0;background:#f3f4f6"></div>
     <div class="chips" id="zg" style="margin:4px 0 4px">${['', ...groups].map(x => `<button type="button" class="chip ${x === g ? 'on' : ''}" data-g="${esc(x)}">${x ? esc(zoneLabel(x)) : '全部'}</button>`).join('')}</div>
     ${Object.keys(byG).map(k => {
       const xs = byG[k]; const dw = [...new Set(xs.map(z => z.drawing).filter(Boolean))];
-      return `<h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>${esc(k)} <small class="mu">${area(total(xs))} m²</small></span><span>${dw.length === 1 ? dwBtn(dw[0]) : ''}</span></h2>
-      <div class="card" style="padding:4px 14px">${xs.map(z => `<div class="row"><div class="m"><b>${esc(z.code)}</b>${z.note ? `<span>${esc(z.note)}</span>` : ''}</div><div class="r" style="display:flex;gap:6px;align-items:center"><span style="font-variant-numeric:tabular-nums;white-space:nowrap">${z.area !== '' && z.area != null ? area(z.area) + ' m²' : '現地丈量'}</span>${dw.length > 1 ? dwBtn(z.drawing) : ''}</div></div>`).join('')}</div>`;
+      return `<h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>${esc(k)} <small class="mu">${area(total(xs))} m²${zsum(xs) ? ' · 一次約 ' + zamt(zsum(xs)) : ''}</small></span><span>${dw.length === 1 ? dwBtn(dw[0]) : ''}</span></h2>
+      <div class="card" style="padding:4px 14px">${xs.map(z => `<div class="row"><div class="m"><b>${esc(z.code)}</b>${z.note ? `<span>${esc(z.note)}</span>` : ''}</div><div class="r" style="display:flex;gap:6px;align-items:center"><span style="font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.35">${z.area !== '' && z.area != null ? area(z.area) + ' m²' : '現地丈量'}${zm.get(z) && zm.get(z).total ? `<br><small class="mu" title="${esc(zm.get(z).parts.map(p => p.name + ' ' + zamt(p.amt)).join('、'))}">${zm.get(z).parts.length > 1 ? zm.get(z).parts.map(p => zamt(p.amt)).join('＋') : zamt(zm.get(z).total)}</small>` : ''}</span>${dw.length > 1 ? dwBtn(z.drawing) : ''}</div></div>`).join('')}</div>`;
     }).join('') || '<div class="card empty">找不到符合的區塊</div>'}` : ''}
-    ${dws.length ? `<h2>施工圖</h2><div class="card" style="padding:4px 14px">${dws.map(w => `<a class="row" href="javascript:void 0" data-dw="${w.no}"><div class="m"><b>${esc(w.title)}</b></div><div class="r"><span class="pill s1">看圖</span></div></a>`).join('')}</div>
+    ${zsum(zs) ? `<div class="mu" style="font-size:12px;padding:8px 4px;line-height:1.6">金額是「做一次」的估算：以公頃計價的品項＝面積×單價；以次計價的品項（例如防砲陣地、機堡、庫儲區）按面積比例分攤一次的價錢。兩個金額相加的是割草＋收草。沒有對應單價的區塊（例如隙地區）不計。</div>` : ''}
+    ${dws.length ? `<details class="card" style="padding:4px 14px;margin-top:12px"><summary style="padding:10px 0;font-weight:700;cursor:pointer">施工圖（${dws.length} 張）</summary>${dws.map(w => `<a class="row" href="javascript:void 0" data-dw="${w.no}"><div class="m"><b>${esc(w.title)}</b></div><div class="r"><span class="pill s1">看圖</span></div></a>`).join('')}</details>
     <div class="mu" style="font-size:12px;padding:6px 4px;line-height:1.6">施工圖存在公司雲端，登入後才看得到；不會存在手機裡。</div>` : ''}`;
   const zq = $('#zq');
   if (zq) zq.oninput = () => { store.set('td_zq_' + t.id, zq.value); clearTimeout(zq.t); zq.t = setTimeout(() => { const pos = zq.selectionStart; render(); const n = $('#zq'); n.focus(); n.setSelectionRange(pos, pos); window.scrollTo(0, 0); }, 250); };
