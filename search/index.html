@@ -383,7 +383,7 @@ async function runTrips() {
       { h: '終點', i: 5, v: r => esc(r[5]) },
       { h: '車號', i: 8, v: r => esc(r[8]) },
       { h: '司機', i: 9, v: r => esc(r[9]) },
-      { h: '金額', cls: 'num', v: r => r[10] ? money(r[10]) : '', keep: true },
+      { h: '金額', cls: 'num', v: r => money(r[10]), keep: true },
       { h: '請款', i: 12, v: r => esc(r[12]) },
       { h: '備註', i: 11, cls: 'wrap', v: r => esc(r[11]) }
     ];
