@@ -98,6 +98,10 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .crew .t{display:none;width:100%;gap:6px;padding-left:32px}.crew.on.tmo .t{display:flex}
 .crew .t select{flex:1;padding:6px 4px;font-size:14px}
 #l_area .chip{padding:6px 11px;font-size:14px}
+.crew .ab{display:none;width:100%;padding-left:32px}.crew.on .ab{display:block}
+.crew .abt{border:0;background:none;color:var(--pri);font-size:13px;padding:2px 0;font-family:inherit;text-align:left;cursor:pointer}
+.crew .ac{display:none;width:100%;padding-left:32px;margin-bottom:2px}.crew.on.aco .ac{display:flex}
+.crew .ac .chip{padding:4px 10px;font-size:13px}.crew .ac .rs{border-style:dashed;color:var(--muted)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{padding:7px 12px;border-radius:99px;border:1px solid #cfd3d8;background:#fff;font-size:14px;cursor:pointer;font-family:inherit;color:inherit}
 .chip.on{background:var(--pri-soft);border-color:var(--pri);color:var(--pri);font-weight:600}
@@ -776,7 +780,12 @@ function viewLog(tid, did, date, kind) {
       if (zs.length) zs.forEach(z => AREAS.push((gs.size > 1 || !/溝/.test(z[0]) ? zoneLabel(z[0]) + ' ' : '') + zoneCode({ group: z[0], code: z[1] }) + (/溝/.test(z[0]) ? '水溝' : '')));
       else AREAS.push(it.name || '項次' + l.itemNo); });
     const AR = [...new Set(AREAS)];
-    const dayAreas = [...new Set(Object.values(crew).flatMap(c => String(c.note || '').split('｜區域：')[1] ? String(c.note).split('｜區域：')[1].split('、') : []))];
+    // 每人的區域；最多人一樣的那組當作「今天的工作區域」，其他人算個別指定
+    const areasOf = c => { const m = String((c && c.note) || '').split('｜區域：')[1]; return m ? m.split('、') : []; };
+    const cnt = {}; Object.values(crew).forEach(c => { const k = areasOf(c).join('、'); cnt[k] = (cnt[k] || 0) + 1; });
+    const dayKey = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '';
+    const dayAreas = dayKey ? dayKey.split('、') : [];
+    const ovOf = c => c && areasOf(c).join('、') !== dayKey ? areasOf(c) : null;
     const machines = [NO_MACHINE, ...D.machines.map(m => m.name).filter(n => n !== NO_MACHINE)];
     const opt = (list, v) => list.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('') + (v && !list.includes(v) ? `<option selected>${esc(v)}</option>` : '');
     $('#main').innerHTML = `
@@ -801,7 +810,9 @@ function viewLog(tid, did, date, kind) {
         const c = crew[n]; const s0 = c ? c.start : ds, e0 = c ? c.end : de;
         return `<div class="crew ${c ? 'on' : ''}" data-p="${esc(n)}"><label class="h"><input type="checkbox" ${c ? 'checked' : ''}><b>${esc(n)}</b></label>
           <div class="d"><select data-k="machine">${opt(machines, c ? c.machine : NO_MACHINE)}</select><button type="button" class="tm">${s0}–${e0}</button></div>
-          <div class="t"><select data-k="start">${opt(TIMES, s0)}</select><span>–</span><select data-k="end">${opt(TIMES, e0)}</select></div></div>`;
+          <div class="t"><select data-k="start">${opt(TIMES, s0)}</select><span>–</span><select data-k="end">${opt(TIMES, e0)}</select></div>${AR.length ? (() => { const ov = ovOf(c); return `
+          <div class="ab"><button type="button" class="abt"></button></div>
+          <div class="ac chips" data-ov="${ov ? 1 : ''}"><button type="button" class="chip rs">跟今天一樣</button>${[...new Set([...AR, ...(ov || [])])].map(a => `<button type="button" class="chip a ${ov && ov.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div>`; })() : ''}</div>`;
       }).join('') || '<div class="empty">機具人員登記系統裡還沒有人員</div>'}</div>
       <div class="mu" style="font-size:12px;padding:0 6px 12px;line-height:1.6">工時扣除 12:00–13:00 午休，與機具人員登記系統的算法相同。這裡勾的人會出現在那邊；那邊登記時選了這張單據的，也會出現在這裡。</div>
       <div class="btns">${log ? '<button class="btn del" id="l_del">刪除</button>' : ''}<button class="btn" id="l_save" ${d ? '' : 'disabled'}>儲存日誌</button></div>`;
@@ -815,14 +826,26 @@ function viewLog(tid, did, date, kind) {
     };
     $('#l_wx').onclick = e => { if (e.target.classList.contains('chip')) { const w = $('#l_weather'); w.value = w.value ? w.value + '／' + e.target.textContent : e.target.textContent; dirty = true; } };
     const tmLabel = c => (c.querySelector('.tm').textContent = c.querySelector('[data-k=start]').value + '–' + c.querySelector('[data-k=end]').value);
-    $('#l_crew').onclick = e => { if (e.target.classList.contains('tm')) e.target.closest('.crew').classList.toggle('tmo'); };
+    const dayOn = () => [...document.querySelectorAll('#l_area .chip.on')].map(x => x.textContent);
+    const abLabel = c => { const ac = c.querySelector('.ac'); if (!ac) return; const xs = [...ac.querySelectorAll('.chip.a.on')].map(x => x.textContent);
+      c.querySelector('.abt').textContent = ac.dataset.ov ? '工作區域：' + (xs.join('、') || '（沒選）') + ' ✎' : '工作區域：跟今天一樣 ✎'; };
+    document.querySelectorAll('.crew').forEach(abLabel);
+    $('#l_crew').onclick = e => {
+      const c = e.target.closest('.crew'); if (!c) return;
+      if (e.target.classList.contains('tm')) c.classList.toggle('tmo');
+      else if (e.target.classList.contains('abt')) {
+        const ac = c.querySelector('.ac'); if (!ac.dataset.ov) { const on = dayOn(); ac.querySelectorAll('.chip.a').forEach(x => x.classList.toggle('on', on.includes(x.textContent))); }
+        c.classList.toggle('aco');
+      } else if (e.target.classList.contains('rs')) { c.querySelector('.ac').dataset.ov = ''; c.classList.remove('aco'); abLabel(c); dirty = true; }
+      else if (e.target.classList.contains('a')) { e.target.classList.toggle('on'); c.querySelector('.ac').dataset.ov = '1'; abLabel(c); dirty = true; }
+    };
     $('#l_crew').addEventListener('change', e => { if (e.target.dataset.k === 'start' || e.target.dataset.k === 'end') tmLabel(e.target.closest('.crew')); });
     if ($('#l_area')) $('#l_area').onclick = e => { if (e.target.classList.contains('chip')) { e.target.classList.toggle('on'); dirty = true; } };
     $('#l_crew').onchange = e => { if (e.target.type === 'checkbox') e.target.closest('.crew').classList.toggle('on', e.target.checked); dirty = true; };
     $('#main').oninput = () => (dirty = true);
     $('#l_save').onclick = () => {
       if (!st.d) return toast('請先選單據');
-      const crewOut = [...document.querySelectorAll('.crew.on')].map(c => ({ person: c.dataset.p, machine: c.querySelector('[data-k=machine]').value, start: c.querySelector('[data-k=start]').value, end: c.querySelector('[data-k=end]').value, areas: [...document.querySelectorAll('#l_area .chip.on')].map(x => x.textContent) }));
+      const crewOut = [...document.querySelectorAll('.crew.on')].map(c => ({ person: c.dataset.p, machine: c.querySelector('[data-k=machine]').value, start: c.querySelector('[data-k=start]').value, end: c.querySelector('[data-k=end]').value, areas: (ac => ac && ac.dataset.ov ? [...ac.querySelectorAll('.chip.a.on')].map(x => x.textContent) : dayOn())(c.querySelector('.ac')) }));
       const bad = crewOut.find(c => c.start === c.end); if (bad) return toast(`${bad.person} 的開始和結束時間相同`);
       const logOut = { docId: st.d, date: st.date, shift: $('#l_shift').value, weather: $('#l_weather').value.trim(), content: $('#l_content').value.trim(), safety: log ? log.safety || '' : '' };
       store.set('td_last_t', st.t); store.set('td_last_d', st.d);
