@@ -182,7 +182,6 @@ const TIMES = []; for (let h = 0; h < 24; h++) { TIMES.push(pad(h) + ':00', pad(
 const SHIFTS = { '日間': ['08:00', '17:00'], '夜間': ['18:00', '05:00'] };
 const NO_MACHINE = '粗工';
 const WEATHER = ['晴', '陰', '雨'];
-const SAFETY = ['勤前教育', '護目鏡、圍裙', '機具簽證', '交管設施'];
 const EXP_CATS = ['材料', '油料', '工資', '行政費用', '雜支'];
 
 let API_URL = '', PASSWORD = '';
@@ -604,6 +603,7 @@ function viewDoc(did) {
     const all = zonesOf(t.id);
     const zs = lineZones(l).map(x => all.find(z => z.group === x[0] && z.code === x[1]) || { group: x[0], code: x[1], area: '' });
     if (!zs.length) return '';
+    if (zs.length === 1) { if (!zs[0].drawing) return ''; DZ.push(zs[0]); return `<tr><td colspan="4" style="border-top:0;padding-top:0;font-size:13px"><a href="javascript:void 0" data-dz="${DZ.length - 1}">📍 看位置</a></td></tr>`; }
     const tot = zs.reduce((a, z) => a + zonePart(z, l.itemNo), 0);
     return `<tr><td colspan="4" style="border-top:0;padding-top:0"><details class="dz"><summary>施作區塊 ${zs.length} 處${tot ? '（' + area(Math.round(tot)) + ' m²）' : ''}</summary>${zs.map(z => { DZ.push(z); return `<a href="javascript:void 0" data-dz="${DZ.length - 1}"><span><b>${esc(zoneCode(z))}</b>${z.note ? ` <small class="mu">${esc(z.note)}</small>` : ''}</span><span class="mu" style="white-space:nowrap">${zonePart(z, l.itemNo) ? area(zonePart(z, l.itemNo)) + ' m²' : ''}${z.drawing ? ` <span style="color:${z.pos ? 'var(--bad)' : '#c4c8ce'}">${z.pos ? '📍' : '›'}</span>` : ''}</span></a>`; }).join('')}</details></td></tr>`;
   };
