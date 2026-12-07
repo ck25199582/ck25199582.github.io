@@ -95,6 +95,9 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .crew .d{display:none;grid-template-columns:1.4fr 1fr 1fr;gap:6px;margin:8px 0 0 32px}
 .crew.on .d{display:grid}
 .crew .d select{padding:8px 6px;font-size:15px}
+.crew .ar{display:none;margin:8px 0 0 32px}.crew.on .ar{display:block}
+.crew .ar small{display:block;color:var(--muted);font-size:12px;margin:0 0 4px}
+.crew .ar .chips{margin:0}.crew .ar .chip{padding:4px 10px;font-size:13px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{padding:7px 12px;border-radius:99px;border:1px solid #cfd3d8;background:#fff;font-size:14px;cursor:pointer;font-family:inherit;color:inherit}
 .chip.on{background:var(--pri-soft);border-color:var(--pri);color:var(--pri);font-weight:600}
@@ -768,8 +771,13 @@ function viewLog(tid, did, date, kind) {
     const shift = log ? log.shift : (Number((crew[Object.keys(crew)[0]] || {}).start?.slice(0, 2)) >= 15 ? '夜間' : '日間');
     const [ds, de] = SHIFTS[shift] || SHIFTS['日間'];
     const people = [...D.people.map(p => p.name)]; Object.keys(crew).forEach(n => { if (!people.includes(n)) people.push(n); });
+    // 工作區域選項：依這張單據的品項／區塊
+    const AREAS = []; if (d) linesOf(d.id).forEach(l => { const zs = lineZones(l); const it = item(t.id, l.itemNo) || {}; const gs = new Set(zs.map(z => z[0]));
+      if (zs.length) zs.forEach(z => AREAS.push((gs.size > 1 || !/溝/.test(z[0]) ? zoneLabel(z[0]) + ' ' : '') + zoneCode({ group: z[0], code: z[1] }) + (/溝/.test(z[0]) ? '水溝' : '')));
+      else AREAS.push(it.name || '項次' + l.itemNo); });
+    const AR = [...new Set(AREAS)];
+    const areasOf = c => { const m = String((c && c.note) || '').split('｜區域：')[1]; return m ? m.split('、') : []; };
     const machines = [NO_MACHINE, ...D.machines.map(m => m.name).filter(n => n !== NO_MACHINE)];
-    const safety = log ? String(log.safety || '').split('、').filter(Boolean) : [];
     const opt = (list, v) => list.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('') + (v && !list.includes(v) ? `<option selected>${esc(v)}</option>` : '');
     $('#main').innerHTML = `
       <div class="card">
@@ -785,14 +793,12 @@ function viewLog(tid, did, date, kind) {
         <div class="grid2"><div class="chips" id="l_wx">${WEATHER.map(w => `<button type="button" class="chip">${w}</button>`).join('')}</div><input id="l_weather" value="${esc(log ? log.weather : '')}" placeholder="例：晴／晴"></div>
         <label>今天做了什麼</label>
         <textarea id="l_content" placeholder="${t.docType === '訂購單' ? '例：9 號水溝 A 清理完成；C 清運出營 2 車\n（A 清理水溝　B 指定地點暫置　C 清運至營區外）' : '例：割草區域 場面 B3、B4；收草區域 場面 B2'}">${esc(log ? log.content : '')}</textarea>
-        <label>安全查核</label>
-        <div class="chips" id="l_safety">${[...new Set([...SAFETY, ...safety])].map(s => `<button type="button" class="chip ${safety.includes(s) ? 'on' : ''}">${esc(s)}</button>`).join('')}</div>
       </div>
       <h2>出工人員（勾選即出工，會同步到機具人員登記系統）</h2>
       <div class="card" style="padding:2px 14px" id="l_crew">${people.map(n => {
         const c = crew[n];
         return `<div class="crew ${c ? 'on' : ''}" data-p="${esc(n)}"><label class="h" style="margin:0;color:inherit;font-size:16px"><input type="checkbox" ${c ? 'checked' : ''}><b>${esc(n)}</b><small class="mu">${c ? hoursOf([c]) + ' 時' : ''}</small></label>
-          <div class="d"><select data-k="machine">${opt(machines, c ? c.machine : NO_MACHINE)}</select><select data-k="start">${opt(TIMES, c ? c.start : ds)}</select><select data-k="end">${opt(TIMES, c ? c.end : de)}</select></div></div>`;
+          <div class="d"><select data-k="machine">${opt(machines, c ? c.machine : NO_MACHINE)}</select><select data-k="start">${opt(TIMES, c ? c.start : ds)}</select><select data-k="end">${opt(TIMES, c ? c.end : de)}</select></div>${AR.length ? `<div class="ar"><small>工作區域</small><div class="chips">${[...new Set([...AR, ...areasOf(c)])].map(a => `<button type="button" class="chip ${areasOf(c).includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div></div>` : ''}</div>`;
       }).join('') || '<div class="empty">機具人員登記系統裡還沒有人員</div>'}</div>
       <div class="mu" style="font-size:12px;padding:0 6px 12px;line-height:1.6">工時扣除 12:00–13:00 午休，與機具人員登記系統的算法相同。這裡勾的人會出現在那邊；那邊登記時選了這張單據的，也會出現在這裡。</div>
       <div class="btns">${log ? '<button class="btn del" id="l_del">刪除</button>' : ''}<button class="btn" id="l_save" ${d ? '' : 'disabled'}>儲存日誌</button></div>`;
@@ -805,14 +811,14 @@ function viewLog(tid, did, date, kind) {
       document.querySelectorAll('.crew').forEach(c => { c.querySelector('[data-k=start]').value = s; c.querySelector('[data-k=end]').value = en; });
     };
     $('#l_wx').onclick = e => { if (e.target.classList.contains('chip')) { const w = $('#l_weather'); w.value = w.value ? w.value + '／' + e.target.textContent : e.target.textContent; dirty = true; } };
-    $('#l_safety').onclick = e => { if (e.target.classList.contains('chip')) { e.target.classList.toggle('on'); dirty = true; } };
+    $('#l_crew').onclick = e => { if (e.target.classList.contains('chip')) { e.target.classList.toggle('on'); dirty = true; } };
     $('#l_crew').onchange = e => { if (e.target.type === 'checkbox') e.target.closest('.crew').classList.toggle('on', e.target.checked); dirty = true; };
     $('#main').oninput = () => (dirty = true);
     $('#l_save').onclick = () => {
       if (!st.d) return toast('請先選單據');
-      const crewOut = [...document.querySelectorAll('.crew.on')].map(c => ({ person: c.dataset.p, machine: c.querySelector('[data-k=machine]').value, start: c.querySelector('[data-k=start]').value, end: c.querySelector('[data-k=end]').value }));
+      const crewOut = [...document.querySelectorAll('.crew.on')].map(c => ({ person: c.dataset.p, machine: c.querySelector('[data-k=machine]').value, start: c.querySelector('[data-k=start]').value, end: c.querySelector('[data-k=end]').value, areas: [...c.querySelectorAll('.ar .chip.on')].map(x => x.textContent) }));
       const bad = crewOut.find(c => c.start === c.end); if (bad) return toast(`${bad.person} 的開始和結束時間相同`);
-      const logOut = { docId: st.d, date: st.date, shift: $('#l_shift').value, weather: $('#l_weather').value.trim(), content: $('#l_content').value.trim(), safety: [...document.querySelectorAll('#l_safety .chip.on')].map(x => x.textContent).join('、') };
+      const logOut = { docId: st.d, date: st.date, shift: $('#l_shift').value, weather: $('#l_weather').value.trim(), content: $('#l_content').value.trim(), safety: log ? log.safety || '' : '' };
       store.set('td_last_t', st.t); store.set('td_last_d', st.d);
       api('saveLog', { log: logOut, crew: crewOut }).then(res => { D = res; dirty = false; toast(`已儲存，${crewOut.length} 人出工`); location.hash = quick ? '#/' : `#/d/${st.d}`; }).catch(e => toast(e.message));
     };
