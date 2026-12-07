@@ -107,8 +107,12 @@ nav a svg{display:block;margin:0 auto 2px;width:22px;height:22px}
 #dwv .dwbar{display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:#fff}
 #dwv .dwbar b{flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dwv .dwbox{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;align-items:center}
-#dwv img{display:block;width:100%;height:auto;background:#fff;margin:auto}
-#dwv img.big{width:260%;max-width:none}
+#dwv .dwimg{position:relative;width:100%;margin:auto;flex:none}
+#dwv .dwimg.big{width:260%}
+#dwv img{display:block;width:100%;height:auto;background:#fff}
+#dwv .dwmk{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border:4px solid #e11d48;border-radius:50%;box-shadow:0 0 0 3px rgba(255,255,255,.9),0 0 0 9999px rgba(0,0,0,.18);pointer-events:none;animation:dwpulse 1.2s ease-in-out infinite}
+@keyframes dwpulse{50%{transform:scale(1.25)}}
+#dwv .dwtip{background:#fef3c7;color:#92400e;font-size:13px;padding:8px 12px}
 #loading{position:fixed;inset:0;background:rgba(255,255,255,.55);display:none;align-items:center;justify-content:center;z-index:30}
 #loading div{width:36px;height:36px;border:4px solid var(--pri-soft);border-top-color:var(--pri);border-radius:50%;animation:sp 1s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -463,39 +467,63 @@ function tabZones(t) {
   const total = xs => xs.reduce((a, z) => a + (Number(z.area) || 0), 0);
   $('#main').innerHTML = `
     ${zs.length ? `
-    <div class="kpis"><div class="kpi"><span>${g ? esc(zoneLabel(g)) : '全部區塊'}</span><b>${show.length} 區</b></div><div class="kpi"><span>面積合計</span><b style="font-size:15px">${area(Math.round(total(show)))} m²</b></div><div class="kpi"><span>做一次約</span><b style="font-size:15px">${zamt(zsum(show))}</b></div></div>
+    <div class="kpis"><div class="kpi"><span>${g ? esc(zoneLabel(g)) : '全部區塊'}</span><b>${show.length} 區</b></div><div class="kpi"><span>面積合計 m²</span><b style="font-size:15px">${area(Math.round(total(show)))}</b></div><div class="kpi"><span>做一次約</span><b style="font-size:15px">${zamt(zsum(show))}</b></div></div>
     <div class="card" style="padding:8px;margin-top:8px"><input id="zq" type="search" placeholder="🔍 搜尋編號或地點，例如 機堡、02KA" value="${esc(q)}" style="border:0;background:#f3f4f6"></div>
     <div class="chips" id="zg" style="margin:4px 0 4px">${['', ...groups].map(x => `<button type="button" class="chip ${x === g ? 'on' : ''}" data-g="${esc(x)}">${x ? esc(zoneLabel(x)) : '全部'}</button>`).join('')}</div>
     ${Object.keys(byG).map(k => {
       const xs = byG[k]; const dw = [...new Set(xs.map(z => z.drawing).filter(Boolean))];
       return `<h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>${esc(k)} <small class="mu">${area(total(xs))} m²${zsum(xs) ? ' · 一次約 ' + zamt(zsum(xs)) : ''}</small></span><span>${dw.length === 1 ? dwBtn(dw[0]) : ''}</span></h2>
-      <div class="card" style="padding:4px 14px">${xs.map(z => `<div class="row"><div class="m"><b>${esc(z.code)}</b>${z.note ? `<span>${esc(z.note)}</span>` : ''}</div><div class="r" style="display:flex;gap:6px;align-items:center"><span style="font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.35">${z.area !== '' && z.area != null ? area(z.area) + ' m²' : '現地丈量'}${zm.get(z) && zm.get(z).total ? `<br><small class="mu" title="${esc(zm.get(z).parts.map(p => p.name + ' ' + zamt(p.amt)).join('、'))}">${zm.get(z).parts.length > 1 ? zm.get(z).parts.map(p => zamt(p.amt)).join('＋') : zamt(zm.get(z).total)}</small>` : ''}</span>${dw.length > 1 ? dwBtn(z.drawing) : ''}</div></div>`).join('')}</div>`;
+      <div class="card" style="padding:4px 14px">${xs.map(z => `<div class="row" ${z.drawing ? `data-zi="${zs.indexOf(z)}" style="cursor:pointer"` : ''}><div class="m"><b>${esc(z.code)}</b>${z.note ? `<span>${esc(z.note)}</span>` : ''}</div><div class="r" style="display:flex;gap:6px;align-items:center"><span style="font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.35">${z.area !== '' && z.area != null ? area(z.area) + ' m²' : '現地丈量'}${zm.get(z) && zm.get(z).total ? `<br><small class="mu" title="${esc(zm.get(z).parts.map(p => p.name + ' ' + zamt(p.amt)).join('、'))}">${zm.get(z).parts.length > 1 ? zm.get(z).parts.map(p => zamt(p.amt)).join('＋') : zamt(zm.get(z).total)}</small>` : ''}</span>${z.drawing ? `<span style="color:${z.pos ? 'var(--bad)' : '#c4c8ce'};font-size:18px" title="${z.pos ? '已標位置' : '尚未標位置'}">${z.pos ? '📍' : '›'}</span>` : ''}</div></div>`).join('')}</div>`;
     }).join('') || '<div class="card empty">找不到符合的區塊</div>'}` : ''}
-    ${zsum(zs) ? `<div class="mu" style="font-size:12px;padding:8px 4px;line-height:1.6">金額是「做一次」的估算：以公頃計價的品項＝面積×單價；以次計價的品項（例如防砲陣地、機堡、庫儲區）按面積比例分攤一次的價錢。兩個金額相加的是割草＋收草。沒有對應單價的區塊（例如隙地區）不計。</div>` : ''}
+    ${zsum(zs) ? `<div class="mu" style="font-size:12px;padding:8px 4px;line-height:1.6">金額是「做一次」的估算：以公頃計價的品項＝面積×單價；以次計價的品項（例如防砲陣地、機堡、庫儲區）按面積比例分攤一次的價錢。兩個金額相加的是割草＋收草。沒有對應單價的區塊（例如隙地區）不計。<br>點區塊會打開施工圖；📍 表示已標好位置，沒標的可以在圖上按「標位置」再點一下。</div>` : ''}
     ${dws.length ? `<details class="card" style="padding:4px 14px;margin-top:12px"><summary style="padding:10px 0;font-weight:700;cursor:pointer">施工圖（${dws.length} 張）</summary>${dws.map(w => `<a class="row" href="javascript:void 0" data-dw="${w.no}"><div class="m"><b>${esc(w.title)}</b></div><div class="r"><span class="pill s1">看圖</span></div></a>`).join('')}</details>
     <div class="mu" style="font-size:12px;padding:6px 4px;line-height:1.6">施工圖存在公司雲端，登入後才看得到；不會存在手機裡。</div>` : ''}`;
   const zq = $('#zq');
   if (zq) zq.oninput = () => { store.set('td_zq_' + t.id, zq.value); clearTimeout(zq.t); zq.t = setTimeout(() => { const pos = zq.selectionStart; render(); const n = $('#zq'); n.focus(); n.setSelectionRange(pos, pos); window.scrollTo(0, 0); }, 250); };
   document.querySelectorAll('#zg .chip').forEach(b => (b.onclick = () => { store.set('td_zg_' + t.id, b.dataset.g); render(); }));
   document.querySelectorAll('[data-dw]').forEach(b => (b.onclick = () => showDrawing(t.id, b.dataset.dw)));
+  document.querySelectorAll('[data-zi]').forEach(r => (r.onclick = () => { const z = zs[Number(r.dataset.zi)]; showDrawing(t.id, z.drawing, z); }));
 }
 
 const zoneLabel = g => g === '場面區收草' ? '場面收草' : g.replace(/割\(收\)草$|割草$/, '');
 const DW = {};   // 施工圖只暫存在記憶體，關掉頁面就清掉
-async function showDrawing(tid, no) {
+async function showDrawing(tid, no, z) {
   const key = tid + '/' + no;
   try {
     if (!DW[key]) { const r = await api('drawing', { tenderId: tid, no: Number(no) }); DW[key] = { title: r.title, src: `data:${r.mime};base64,${r.data}` }; }
   } catch (e) { return toast(e.message); }
   const w = DW[key];
+  const old = $('#dwv'); if (old) old.remove();
   const o = document.createElement('div');
   o.id = 'dwv';
-  o.innerHTML = `<div class="dwbar"><b>${esc(w.title)}</b><button type="button" id="dwz" class="chip">放大</button><button type="button" id="dwx" class="chip">關閉</button></div><div class="dwbox"><img src="${w.src}" alt="${esc(w.title)}"></div>`;
+  o.innerHTML = `<div class="dwbar"><b>${z ? esc(z.code) + ' · ' : ''}${esc(w.title)}</b>${z ? '<button type="button" id="dwp" class="chip">標位置</button>' : ''}<button type="button" id="dwz" class="chip">放大</button><button type="button" id="dwx" class="chip">關閉</button></div>
+    <div id="dwtip" class="dwtip" style="display:none">在圖上點一下這個區塊的位置</div>
+    <div class="dwbox"><div class="dwimg"><img src="${w.src}" alt="${esc(w.title)}"><i class="dwmk" style="display:none"></i></div></div>`;
   document.body.appendChild(o);
-  const img = o.querySelector('img');
-  $('#dwz').onclick = () => { const big = img.classList.toggle('big'); $('#dwz').textContent = big ? '縮小' : '放大'; };
+  const wrap = o.querySelector('.dwimg'), mk = o.querySelector('.dwmk'), box = o.querySelector('.dwbox');
+  const setBig = big => { wrap.classList.toggle('big', big); $('#dwz').textContent = big ? '縮小' : '放大'; };
+  const place = pos => {
+    const m = /^([\d.]+),([\d.]+)$/.exec(pos || '');
+    if (!m) { mk.style.display = 'none'; return false; }
+    mk.style.left = m[1] + '%'; mk.style.top = m[2] + '%'; mk.style.display = 'block';
+    return true;
+  };
+  const focus = () => requestAnimationFrame(() => { const r = mk.getBoundingClientRect(), b = box.getBoundingClientRect(); box.scrollLeft += r.left - b.left - b.width / 2; box.scrollTop += r.top - b.top - b.height / 2; });
+  $('#dwz').onclick = () => { setBig(!wrap.classList.contains('big')); if (mk.style.display === 'block') focus(); };
   $('#dwx').onclick = () => o.remove();
   window.addEventListener('hashchange', () => o.remove(), { once: true });
+  if (z && place(z.pos)) { setBig(true); o.querySelector('img').decode().then(focus).catch(focus); }
+  let picking = false;
+  if (z) $('#dwp').onclick = () => { picking = !picking; $('#dwtip').style.display = picking ? 'block' : 'none'; $('#dwp').classList.toggle('on', picking); };
+  wrap.onclick = async e => {
+    if (!picking) return;
+    const r = wrap.getBoundingClientRect();
+    const pos = ((e.clientX - r.left) / r.width * 100).toFixed(1) + ',' + ((e.clientY - r.top) / r.height * 100).toFixed(1);
+    try {
+      D = await api('saveZonePos', { tenderId: tid, group: z.group, code: z.code, pos });
+      z.pos = pos; place(pos); picking = false; $('#dwtip').style.display = 'none'; $('#dwp').classList.remove('on'); toast('已存好 ' + z.code + ' 的位置');
+    } catch (err) { toast(err.message); }
+  };
 }
 
 /* ---------- 單據詳細 ---------- */
