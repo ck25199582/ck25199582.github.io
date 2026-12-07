@@ -359,7 +359,7 @@ function docRow(d) {
   const t = tender(d.tenderId); const a = docAmount(d);
   const dl = deadlines(d)[0];
   const sub = d.acceptDate ? `${md(d.acceptDate)} 驗收` : dl ? `<span class="${leftCls(dl.left)}">${dl.label} ${md(dl.date)}（${leftText(dl.left)}）</span>` : d.doneDate ? `${md(d.doneDate)} 完工` : `${md(d.issueDate)} 發單`;
-  return `<a class="row" href="#/d/${d.id}"><div class="m"><b>${esc(d.no)} ${esc(d.title)}</b><span>${route()[0] === 'list' && t ? esc(t.name) + ' · ' : ''}${sub}</span></div><div class="r"><div class="amt">${a.ord ? money(a.ord) : ''}</div>${statusPill(d)}</div></a>`;
+  return `<a class="row" href="#/d/${d.id}"><div class="m"><b>${esc(d.no)}</b>${d.title ? `<span style="color:var(--text);font-size:14px;margin-top:2px">${esc(d.title)}</span>` : ''}<span>${route()[0] === 'list' && t ? esc(t.name) + ' · ' : ''}${sub}</span></div><div class="r"><div class="amt">${a.ord ? money(a.ord) : ''}</div>${statusPill(d)}</div></a>`;
 }
 
 /* ---------- 單一標案 ---------- */
@@ -596,7 +596,7 @@ function viewDoc(did) {
   const dateRow = (f, label, hint) => `<div class="drow"><span class="l">${label}</span><input type="date" data-f="${f}" value="${esc(d[f] || '')}"><span class="x">${hint || ''}</span></div>`;
   $('#main').innerHTML = `
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:17px">${esc(d.no)} ${esc(d.title)}</b>${statusPill(d)}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b style="font-size:17px">${esc(d.no)}</b>${d.title ? `<div style="font-size:15px;margin-top:2px">${esc(d.title)}</div>` : ''}</div>${statusPill(d)}</div>
       <div class="steps">${[t.docType === '訂購單' ? '已訂購' : '已通知', '已回覆', '施工中', '已完工', '已驗收'].map((n, i) => `<div class="${i < s ? 'done' : i === s ? 'now' : ''}">${n}</div>`).join('')}</div>
       <div class="mu" style="font-size:13px">${roc(d.issueDate)} 發單${d.category ? ' · ' + esc(d.category) : ''} · 工期 ${workDays(d) || '–'} 日${dueWork(d) ? ' · 應完工 ' + md(dueWork(d)) : ''}${d.note ? '<br>' + esc(d.note) : ''}</div>
     </div>
