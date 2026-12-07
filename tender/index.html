@@ -468,14 +468,14 @@ function tabZones(t) {
   $('#main').innerHTML = `
     ${zs.length ? `
     <div class="kpis"><div class="kpi"><span>${g ? esc(zoneLabel(g)) : '全部區塊'}</span><b>${show.length} 區</b></div><div class="kpi"><span>面積合計 m²</span><b style="font-size:15px">${area(Math.round(total(show)))}</b></div><div class="kpi"><span>做一次約</span><b style="font-size:15px">${zamt(zsum(show))}</b></div></div>
-    <div class="card" style="padding:8px;margin-top:8px"><input id="zq" type="search" placeholder="🔍 搜尋編號或地點，例如 機堡、02KA" value="${esc(q)}" style="border:0;background:#f3f4f6"></div>
-    <div class="chips" id="zg" style="margin:4px 0 4px">${['', ...groups].map(x => `<button type="button" class="chip ${x === g ? 'on' : ''}" data-g="${esc(x)}">${x ? esc(zoneLabel(x)) : '全部'}</button>`).join('')}</div>
+    <div class="card" style="padding:8px;margin-top:8px"><input id="zq" type="search" placeholder="🔍 搜尋編號或地點" value="${esc(q)}" style="border:0;background:#f3f4f6"></div>
+    <div class="chips" id="zg" style="margin:4px 0 4px;${groups.length > 1 ? '' : 'display:none'}">${['', ...groups].map(x => `<button type="button" class="chip ${x === g ? 'on' : ''}" data-g="${esc(x)}">${x ? esc(zoneLabel(x)) : '全部'}</button>`).join('')}</div>
     ${Object.keys(byG).map(k => {
       const xs = byG[k]; const dw = [...new Set(xs.map(z => z.drawing).filter(Boolean))];
       return `<h2 style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>${esc(k)} <small class="mu">${area(total(xs))} m²${zsum(xs) ? ' · 一次約 ' + zamt(zsum(xs)) : ''}</small></span><span>${dw.length === 1 ? dwBtn(dw[0]) : ''}</span></h2>
-      <div class="card" style="padding:4px 14px">${xs.map(z => `<div class="row" ${z.drawing ? `data-zi="${zs.indexOf(z)}" style="cursor:pointer"` : ''}><div class="m"><b>${esc(z.code)}</b>${z.note ? `<span>${esc(z.note)}</span>` : ''}</div><div class="r" style="display:flex;gap:6px;align-items:center"><span style="font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.35">${z.area !== '' && z.area != null ? area(z.area) + ' m²' : '現地丈量'}${zm.get(z) && zm.get(z).total ? `<br><small class="mu" title="${esc(zm.get(z).parts.map(p => p.name + ' ' + zamt(p.amt)).join('、'))}">${zm.get(z).parts.length > 1 ? zm.get(z).parts.map(p => zamt(p.amt)).join('＋') : zamt(zm.get(z).total)}</small>` : ''}</span>${z.drawing ? `<span style="color:${z.pos ? 'var(--bad)' : '#c4c8ce'};font-size:18px" title="${z.pos ? '已標位置' : '尚未標位置'}">${z.pos ? '📍' : '›'}</span>` : ''}</div></div>`).join('')}</div>`;
+      <div class="card" style="padding:4px 14px">${xs.map(z => `<div class="row" ${z.drawing ? `data-zi="${zs.indexOf(z)}" style="cursor:pointer"` : ''}><div class="m"><b>${esc(zoneCode(z))}</b>${z.note ? `<span>${esc(z.note)}</span>` : ''}</div><div class="r" style="display:flex;gap:6px;align-items:center"><span style="font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.35">${z.area !== '' && z.area != null ? area(z.area) + ' m²' : '現地丈量'}${zm.get(z) && zm.get(z).total ? `<br><small class="mu" title="${esc(zm.get(z).parts.map(p => p.name + ' ' + zamt(p.amt)).join('、'))}">${zm.get(z).parts.length > 1 ? zm.get(z).parts.map(p => zamt(p.amt)).join('＋') : zamt(zm.get(z).total)}</small>` : ''}</span>${z.drawing ? `<span style="color:${z.pos ? 'var(--bad)' : '#c4c8ce'};font-size:18px" title="${z.pos ? '已標位置' : '尚未標位置'}">${z.pos ? '📍' : '›'}</span>` : ''}</div></div>`).join('')}</div>`;
     }).join('') || '<div class="card empty">找不到符合的區塊</div>'}` : ''}
-    ${zsum(zs) ? `<div class="mu" style="font-size:12px;padding:8px 4px;line-height:1.6">金額是「做一次」的估算：以公頃計價的品項＝面積×單價；以「次」計價的品項按面積比例分攤一次的價錢。兩個金額相加的是割草＋收草。沒有對應單價的區塊不計。<br>點區塊會打開施工圖；📍 表示已標好位置，沒標的可以在圖上按「標位置」再點一下。</div>` : ''}
+    ${zsum(zs) ? `<div class="mu" style="font-size:12px;padding:8px 4px;line-height:1.6">金額是「做一次」的估算：以公頃計價的品項＝面積×單價；以「次」計價的品項按面積比例分攤一次的價錢。出現兩個金額相加，代表同一區有兩個品項（例如割草＋收草）。沒有對應單價的區塊不計。<br>點區塊會打開施工圖；📍 表示已標好位置，沒標的可以在圖上按「標位置」再點一下。</div>` : ''}
     ${dws.length ? `<details class="card" style="padding:4px 14px;margin-top:12px"><summary style="padding:10px 0;font-weight:700;cursor:pointer">施工圖（${dws.length} 張）</summary>${dws.map(w => `<a class="row" href="javascript:void 0" data-dw="${w.no}"><div class="m"><b>${esc(w.title)}</b></div><div class="r"><span class="pill s1">看圖</span></div></a>`).join('')}</details>
     <div class="mu" style="font-size:12px;padding:6px 4px;line-height:1.6">施工圖存在公司雲端，登入後才看得到；不會存在手機裡。</div>` : ''}`;
   const zq = $('#zq');
@@ -485,6 +485,7 @@ function tabZones(t) {
   document.querySelectorAll('[data-zi]').forEach(r => (r.onclick = () => { const z = zs[Number(r.dataset.zi)]; showDrawing(t.id, z.drawing, z); }));
 }
 
+const zoneCode = z => /^\d+$/.test(z.code) && /溝/.test(z.group) ? z.code + '號' : String(z.code);
 const zoneLabel = g => g === '場面區收草' ? '場面收草' : g.replace(/割\(收\)草$|割草$/, '');
 const DW = {};   // 施工圖只暫存在記憶體，關掉頁面就清掉
 async function showDrawing(tid, no, z) {
@@ -496,7 +497,7 @@ async function showDrawing(tid, no, z) {
   const old = $('#dwv'); if (old) old.remove();
   const o = document.createElement('div');
   o.id = 'dwv';
-  o.innerHTML = `<div class="dwbar"><b>${z ? esc(z.code) + ' · ' : ''}${esc(w.title)}</b>${z ? '<button type="button" id="dwp" class="chip">標位置</button>' : ''}<button type="button" id="dwz" class="chip">放大</button><button type="button" id="dwx" class="chip">關閉</button></div>
+  o.innerHTML = `<div class="dwbar"><b>${z ? esc(zoneCode(z)) + ' · ' : ''}${esc(w.title)}</b>${z ? '<button type="button" id="dwp" class="chip">標位置</button>' : ''}<button type="button" id="dwz" class="chip">放大</button><button type="button" id="dwx" class="chip">關閉</button></div>
     <div id="dwtip" class="dwtip" style="display:none">在圖上點一下這個區塊的位置</div>
     <div class="dwbox"><div class="dwimg"><img src="${w.src}" alt="${esc(w.title)}"><i class="dwmk" style="display:none"></i></div></div>`;
   document.body.appendChild(o);
@@ -521,7 +522,7 @@ async function showDrawing(tid, no, z) {
     const pos = ((e.clientX - r.left) / r.width * 100).toFixed(1) + ',' + ((e.clientY - r.top) / r.height * 100).toFixed(1);
     try {
       D = await api('saveZonePos', { tenderId: tid, group: z.group, code: z.code, pos });
-      z.pos = pos; place(pos); picking = false; $('#dwtip').style.display = 'none'; $('#dwp').classList.remove('on'); toast('已存好 ' + z.code + ' 的位置');
+      z.pos = pos; place(pos); picking = false; $('#dwtip').style.display = 'none'; $('#dwp').classList.remove('on'); toast('已存好 ' + zoneCode(z) + ' 的位置');
     } catch (err) { toast(err.message); }
   };
 }
