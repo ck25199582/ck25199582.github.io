@@ -391,6 +391,11 @@ function tabHome(t) {
     <div class="card" style="margin-top:8px;padding:10px 14px">
       <div style="display:flex;justify-content:space-between;font-size:12px" class="mu"><span>契約期間 ${roc(t.start)} – ${roc(t.end)}</span><span>${est ? `已驗收 ${(acc / est * 100).toFixed(1)}%` : `已過 ${Math.round(gone / span * 100)}%`}</span></div>
       <div class="bar">${est ? `<i style="width:${Math.min(100, ord / est * 100)}%;background:#bcd3ee"></i><i style="width:${Math.min(100, acc / est * 100)}%;background:var(--pri)"></i>` : `<i style="width:${gone / span * 100}%;background:#bcd3ee"></i>`}</div>
+      ${(() => { // 跨年度合約：分年統計
+        const y0 = +String(t.start).slice(0, 4), y1 = +String(t.end).slice(0, 4); if (!(y1 > y0)) return '';
+        const ys = []; for (let y = y0; y <= y1; y++) ys.push(y);
+        return `<div class="mu" style="font-size:12px;margin-top:8px;display:grid;gap:2px">${ys.map(y => { const xs = ds.filter(d => String(d.issueDate).startsWith(y)); const o = xs.reduce((a, d) => a + docAmount(d).ord, 0), c = xs.filter(d => d.acceptDate).reduce((a, d) => a + docAmount(d).act, 0); return `<div style="display:flex;justify-content:space-between"><span>${y - 1911} 年 · ${xs.length} 張</span><span>發單 ${wan(o)} · 驗收 ${wan(c)}</span></div>`; }).join('')}</div>`;
+      })()}
     </div>
     <h2>需要處理</h2>
     ${al.map(({ d, x }) => `<a class="alert ${x.left <= 1 ? 'bad' : 'warn'}" href="#/d/${d.id}"><span>${x.k === 'reply' ? '⏰' : x.k === 'report' ? '📋' : '🛠'}</span><div><em>${esc(d.no)} ${x.label}${leftText(x.left)}</em>（${md(x.date)}）<br><span style="font-size:12px">${esc(d.title)} · ${x.hint}</span></div></a>`).join('') || '<div class="card empty" style="padding:12px">目前沒有快到期的事項</div>'}
