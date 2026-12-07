@@ -29,6 +29,8 @@ h2{font-size:13px;color:var(--muted);margin:16px 4px 8px;font-weight:600}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
 .kpi span{display:block;font-size:12px;color:var(--muted)}
 .kpi b{display:block;font-size:17px;margin-top:2px;font-variant-numeric:tabular-nums}
+.syncing header{overflow:hidden}.syncing header::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:30%;background:#fff;opacity:.8;animation:sy 1s linear infinite}
+@keyframes sy{from{left:-30%}to{left:100%}}
 .bar{height:8px;background:#e4e7eb;border-radius:99px;overflow:hidden;position:relative;margin-top:6px}
 .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
 .alert{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;margin-bottom:8px;font-size:14px;text-decoration:none;color:inherit}
@@ -92,6 +94,7 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .seg{display:flex;border:1px solid #cfd3d8;border-radius:10px;overflow:hidden;flex:none}
 .seg button{border:0;background:#fff;padding:0 16px;font-size:15px;font-family:inherit;color:inherit;cursor:pointer}.seg button+button{border-left:1px solid #cfd3d8}
 .seg button.on{background:var(--pri);color:#fff;font-weight:600}
+.chip.ok.on{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}.chip.pre{background:var(--ok-soft);border-color:transparent;color:var(--ok);cursor:default}.chip.pre small{opacity:.75}
 .chips.big .chip{padding:10px 16px;font-size:16px}
 #l_crew:not(:empty){margin-top:6px}#l_crew .crew:not(.on){display:none}#l_crew .crew .h input{display:none}
 .btns.stick{position:sticky;bottom:calc(62px + env(safe-area-inset-bottom));z-index:4;background:linear-gradient(transparent,var(--bg,#f2f3f5) 30%);padding-top:10px;margin:0 -2px 12px}
@@ -214,6 +217,8 @@ async function api(action, payload = {}, quiet = false) {
     catch (e) { throw new Error('無法連線到後端，請檢查網路'); }
     let j; try { j = await res.json(); } catch (e) { throw new Error('後端回應格式錯誤，請確認網址和部署設定'); }
     if (!j.ok) throw new Error(j.error || '發生錯誤');
+    const all = j.data && (j.data.tenders ? j.data : j.data.all);
+    if (all && all.tenders) { try { localStorage.setItem('td_cache', JSON.stringify(all)); } catch (e) {} }
     return j.data;
   } finally { if (!quiet) $('#loading').style.display = 'none'; }
 }
@@ -253,6 +258,15 @@ const area = n => Number(n).toLocaleString('zh-TW', { maximumFractionDigits: 2 }
 const sumAmt = xs => xs.reduce((a, x) => a + (Number(x.amount) || 0), 0);
 const logsOf = did => D.logs.filter(l => l.docId === did).sort((a, b) => b.date.localeCompare(a.date));
 const recsOf = (did, date) => D.records.filter(r => r.docId === did && (!date || r.date === date));
+// 單據的工作區域（依品項／區塊），日誌選區域、標完工、算進度都用這個
+const docAreas = d => { const t = tender(d.tenderId); const A = [];
+  linesOf(d.id).forEach(l => { const zs = lineZones(l); const it = item(t.id, l.itemNo) || {}; const gs = new Set(zs.map(z => z[0]));
+    if (zs.length) zs.forEach(z => A.push((gs.size > 1 || !/溝/.test(z[0]) ? zoneLabel(z[0]) + ' ' : '') + zoneCode({ group: z[0], code: z[1] }) + (/溝/.test(z[0]) ? '水溝' : '')));
+    else A.push(it.name || '項次' + l.itemNo); });
+  return [...new Set(A)]; };
+const splitDone = v => (Array.isArray(v) ? v : String(v || '').split('、')).map(x => x.trim()).filter(Boolean);
+const docProgress = d => { const A = docAreas(d); const done = {}; D.logs.filter(l => l.docId === d.id).forEach(l => splitDone(l.done).forEach(a => { if (A.includes(a) && (!done[a] || l.date > done[a])) done[a] = l.date; }));
+  const n = Object.keys(done).length; return { total: A.length, n, last: Object.values(done).sort().pop() || '', done, areas: A }; };
 const headsOf = rs => new Set(rs.map(r => r.date + '|' + r.person)).size;  // 同一人同一天分幾段都算 1 人次
 const hoursOf = rs => Math.round(rs.reduce((a, r) => a + (Number(r.hours) || 0), 0) * 10) / 10;
 
@@ -377,7 +391,7 @@ function docRow(d) {
   const t = tender(d.tenderId); const a = docAmount(d);
   const dl = deadlines(d)[0];
   const sub = d.acceptDate ? `${md(d.acceptDate)} 驗收` : dl ? `<span class="${leftCls(dl.left)}">${dl.label} ${md(dl.date)}（${leftText(dl.left)}）</span>` : d.doneDate ? `${md(d.doneDate)} 完工` : `${md(d.issueDate)} 發單`;
-  return `<a class="row" href="#/d/${d.id}"><div class="m"><b>${esc(d.no)}</b>${d.title ? `<span style="color:var(--text);font-size:14px;margin-top:2px">${esc(d.title)}</span>` : ''}<span>${route()[0] === 'list' && t ? esc(t.name) + ' · ' : ''}${sub}</span></div><div class="r"><div class="amt">${a.ord ? money(a.ord) : ''}</div>${statusPill(d)}</div></a>`;
+  return `<a class="row" href="#/d/${d.id}"><div class="m"><b>${esc(d.no)}</b>${d.title ? `<span style="color:var(--text);font-size:14px;margin-top:2px">${esc(d.title)}</span>` : ''}<span>${route()[0] === 'list' && t ? esc(t.name) + ' · ' : ''}${sub}${(p => !d.doneDate && p.total && p.n ? ` · <span style="color:var(--ok)">完工 ${p.n}/${p.total}</span>` : '')(docProgress(d))}</span></div><div class="r"><div class="amt">${a.ord ? money(a.ord) : ''}</div>${statusPill(d)}</div></a>`;
 }
 
 /* ---------- 單一標案 ---------- */
@@ -635,6 +649,10 @@ function viewDoc(did) {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b style="font-size:17px">${esc(d.no)}</b>${d.title ? `<div style="font-size:15px;margin-top:2px">${esc(d.title)}</div>` : ''}</div>${statusPill(d)}</div>
       <div class="steps">${[t.docType === '訂購單' ? '已訂購' : '已通知', '已回覆', '施工中', '已完工', '已驗收'].map((n, i) => `<div class="${i < s ? 'done' : i === s ? 'now' : ''}">${n}</div>`).join('')}</div>
+      ${(p => p.total ? `<div style="margin:2px 0 10px"><div style="display:flex;justify-content:space-between;font-size:14px"><span>完工進度</span><b style="color:${p.n === p.total ? 'var(--ok)' : 'inherit'}">${p.n}/${p.total} 區</b></div>
+        <div class="bar"><i style="width:${Math.round(p.n / p.total * 100)}%;background:var(--ok)"></i></div>
+        <div class="chips" style="margin-top:8px">${p.areas.map(a => `<span class="chip ${p.done[a] ? 'pre' : ''}" style="padding:3px 9px;font-size:12px;cursor:default">${p.done[a] ? '✓ ' : ''}${esc(a)}${p.done[a] ? ' <small>' + md(p.done[a]) + '</small>' : ''}</span>`).join('')}</div>
+        ${p.n === p.total && !d.doneDate ? `<button class="btn" id="d_fin" data-date="${p.last}" style="margin-top:10px;width:100%">全部做完了，完工日填 ${roc(p.last)}</button>` : ''}</div>` : '')(docProgress(d))}
       <div class="mu" style="font-size:13px">${roc(d.issueDate)} 發單${d.category ? ' · ' + esc(d.category) : ''} · 工期 ${workDays(d) || '–'} 日${dueWork(d) ? ' · 應完工 ' + md(dueWork(d)) : ''}${d.note ? '<br>' + esc(d.note) : ''}</div>
     </div>
     <h2>進度日期（填日期就會更新狀態）</h2>
@@ -662,6 +680,7 @@ function viewDoc(did) {
     <div class="card" style="display:flex;align-items:center;gap:10px"><div style="flex:1;font-size:14px">${d.letterNo ? `已產生 ${esc((D.company || {}).prefix || '')}${esc(d.letterNo)}號` : d.doneDate ? '已完工，可以產生驗收函送出' : '<span class="mu">填完工日後產生</span>'}</div><a class="btn ${d.doneDate && !d.letterNo ? '' : 'sec'}" style="flex:0 0 auto" href="#/letter/${d.id}">${d.letterNo ? '重新產生' : '產生驗收函'}</a></div>
     <div class="btns"><a class="btn sec" href="#/edit/${d.id}">修改單據</a><a class="btn" href="#/log/${t.id}/${d.id}/${today()}">＋ 今日日誌</a></div>`;
   document.querySelectorAll('.drow input').forEach(inp => (inp.onchange = () => save('setDate', { id: d.id, field: inp.dataset.f, value: inp.value })));
+  if ($('#d_fin')) $('#d_fin').onclick = e => save('setDate', { id: d.id, field: 'doneDate', value: e.target.dataset.date });
   document.querySelectorAll('[data-dz]').forEach(a => (a.onclick = () => { const z = DZ[+a.dataset.dz]; if (z.drawing) showDrawing(t.id, z.drawing, z); else toast('這個區塊沒有施工圖'); }));
 }
 
@@ -801,11 +820,10 @@ function viewLog(tid, did, date, kind) {
     const shift = log ? log.shift : (Number((crew[Object.keys(crew)[0]] || {}).start?.slice(0, 2)) >= 15 ? '夜間' : '日間');
     const [ds, de] = SHIFTS[shift] || SHIFTS['日間'];
     const people = [...D.people.map(p => p.name)]; Object.keys(crew).forEach(n => { if (!people.includes(n)) people.push(n); });
-    // 工作區域選項：依這張單據的品項／區塊
-    const AREAS = []; if (d) linesOf(d.id).forEach(l => { const zs = lineZones(l); const it = item(t.id, l.itemNo) || {}; const gs = new Set(zs.map(z => z[0]));
-      if (zs.length) zs.forEach(z => AREAS.push((gs.size > 1 || !/溝/.test(z[0]) ? zoneLabel(z[0]) + ' ' : '') + zoneCode({ group: z[0], code: z[1] }) + (/溝/.test(z[0]) ? '水溝' : '')));
-      else AREAS.push(it.name || '項次' + l.itemNo); });
-    const AR = [...new Set(AREAS)];
+    const AR = d ? docAreas(d) : [];
+    // 完工：這天勾的、其他天已經勾過的
+    const doneHere = log ? splitDone(log.done) : [];
+    const doneElse = {}; if (d) logsOf(d.id).forEach(l => { if (l.date !== st.date) splitDone(l.done).forEach(a => { if (!doneElse[a] || l.date < doneElse[a]) doneElse[a] = l.date; }); });
     // 每人的區域；最多人一樣的那組當作「今天的工作區域」，其他人算個別指定
     const areasOf = c => { const m = String((c && c.note) || '').split('｜區域：')[1]; return m ? m.split('、') : []; };
     const cnt = {}; Object.values(segs).flat().forEach(c => { const k = areasOf(c).join('、'); cnt[k] = (cnt[k] || 0) + 1; });
@@ -833,6 +851,9 @@ function viewLog(tid, did, date, kind) {
       </div>
       ${AR.length ? `<h2>做哪裡</h2>
       <div class="card lg" id="l_area"><div class="chips">${[...new Set([...AR, ...dayAreas])].map(a => `<button type="button" class="chip ${dayAreas.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div></div>` : ''}
+      ${AR.length ? `<h2>做完了嗎？<span class="mu">（做完的點一下）</span></h2>
+      <div class="card lg" id="l_done"><div class="chips">${AR.map(a => doneElse[a] ? `<span class="chip pre">✓ ${esc(a)} <small>${md(doneElse[a])}</small></span>` : `<button type="button" class="chip ok ${doneHere.includes(a) ? 'on' : ''}">${doneHere.includes(a) ? '✓ ' : ''}${esc(a)}</button>`).join('')}</div>
+        <div class="mu" style="font-size:13px;margin-top:8px">完工 ${AR.filter(a => doneElse[a] || doneHere.includes(a)).length}/${AR.length}</div></div>` : ''}
       <h2>誰出工 <span class="mu" id="l_cnt"></span></h2>
       <div class="card lg">
         <div class="chips big" id="l_who">${people.map(n => `<button type="button" class="chip ${crew[n] ? 'on' : ''}" data-p="${esc(n)}">${esc(n)}</button>`).join('') || '<div class="empty">機具人員登記系統裡還沒有人員</div>'}</div>
@@ -855,6 +876,8 @@ function viewLog(tid, did, date, kind) {
     };
     $('#l_wx').onclick = e => { if (e.target.classList.contains('chip')) { e.target.classList.toggle('on'); $('#l_weather').value = [...document.querySelectorAll('#l_wx .chip.on')].map(x => x.textContent).join('／'); dirty = true; } };
     $('#l_shs').onclick = e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#l_shs button').forEach(x => x.classList.toggle('on', x === b)); const sel = $('#l_shift'); sel.value = b.textContent; sel.dispatchEvent(new Event('change')); dirty = true; };
+    if ($('#l_done')) $('#l_done').onclick = e => { const b = e.target.closest('button.chip'); if (!b) return; b.classList.toggle('on'); const nm = b.textContent.replace(/^✓ /, ''); b.textContent = (b.classList.contains('on') ? '✓ ' : '') + nm;
+      const n = AR.filter(a => doneElse[a]).length + document.querySelectorAll('#l_done button.chip.on').length; $('#l_done .mu').textContent = `完工 ${n}/${AR.length}`; dirty = true; };
     const setOn = (c, on) => { c.classList.toggle('on', on); c.querySelector('input[type=checkbox]').checked = on;
       if (!on) while (c.nextElementSibling && c.nextElementSibling.classList.contains('seg')) c.nextElementSibling.remove(); };
     const cntLabel = () => { const n = document.querySelectorAll('#l_who .chip.on').length; $('#l_cnt').textContent = n ? n + ' 人' : '（點名字加入）'; };
@@ -897,7 +920,8 @@ function viewLog(tid, did, date, kind) {
       const lap = crewOut.find((c, i) => crewOut.some((o, j) => j !== i && o.person === c.person && c.start < c.end && o.start < o.end && c.start < o.end && o.start < c.end));
       if (lap) return toast(`${lap.person} 有兩段時間重疊`);
       const nP = new Set(crewOut.map(c => c.person)).size;
-      const logOut = { docId: st.d, date: st.date, shift: $('#l_shift').value, weather: $('#l_weather').value.trim(), content: $('#l_content').value.trim(), safety: log ? log.safety || '' : '' };
+      const logOut = { docId: st.d, date: st.date, shift: $('#l_shift').value, weather: $('#l_weather').value.trim(), content: $('#l_content').value.trim(), safety: log ? log.safety || '' : '',
+        done: [...document.querySelectorAll('#l_done button.chip.on')].map(x => x.textContent.replace(/^✓ /, '')) };
       store.set('td_last_t', st.t); store.set('td_last_d', st.d);
       api('saveLog', { log: logOut, crew: crewOut }).then(res => { D = res; dirty = false; toast(`已儲存，${nP} 人出工`); location.hash = quick ? '#/' : `#/d/${st.d}`; }).catch(e => toast(e.message));
     };
@@ -1090,7 +1114,7 @@ function showLogin(msg) {
 }
 
 window.addEventListener('hashchange', () => {
-  if (location.hash === '#/logout') { store.del('td_pw'); PASSWORD = ''; showLogin(); return; }
+  if (location.hash === '#/logout') { store.del('td_pw'); store.del('td_cache'); PASSWORD = ''; showLogin(); return; }
   if (dirty && !confirm('還沒儲存，確定離開？')) { dirty = false; return; }
   dirty = false; render();
 });
@@ -1108,6 +1132,15 @@ window.addEventListener('autoupdate:data', async () => {
   API_URL = DEFAULT_API_URL || store.get('td_url') || '';
   PASSWORD = store.get('td_pw') || '';
   if (!API_URL || !PASSWORD) return showLogin();
+  // 先用上次的資料馬上顯示，背景再抓最新的
+  let cached = null; try { cached = JSON.parse(store.get('td_cache') || 'null'); } catch (e) {}
+  if (cached && cached.tenders) {
+    D = cached; render(); document.body.classList.add('syncing');
+    try { const fresh = await api('getAll', {}, true); D = fresh; if (!dirty && !document.activeElement.matches('input,textarea,select')) { const y = scrollY; render(); scrollTo(0, y); } }
+    catch (e) { if (e.message === '密碼錯誤') { store.del('td_cache'); showLogin('密碼已變更，請重新登入'); } else toast('目前顯示上次的資料（' + e.message + '）'); }
+    finally { document.body.classList.remove('syncing'); }
+    return;
+  }
   try { D = await api('getAll'); render(); }
   catch (e) { showLogin(e.message === '密碼錯誤' ? '密碼已變更，請重新登入' : e.message); }
 })();
