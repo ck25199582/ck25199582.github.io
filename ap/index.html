@@ -33,6 +33,8 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .chip{border:1px solid #cfd3d8;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:var(--text);cursor:pointer;font-family:inherit}
 .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.msel{width:auto;border:1px solid #cfd3d8;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:var(--text);font-family:inherit;height:auto}
+.msel.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .sum{display:flex;gap:10px;margin-bottom:12px}
 .sum div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 8px;text-align:center;min-width:0}
 .sum b{display:block;font-size:21px;color:var(--pri);white-space:nowrap}
@@ -142,6 +144,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
           <div><label for="from">傳票日期 從</label><input type="date" id="from"></div>
           <div><label for="to">到</label><input type="date" id="to"></div>
         </div>
+        <div class="quick" id="ym-row"></div>
         <div class="quick" id="rg-chips"></div>
       </div>
     </div>
@@ -327,7 +330,7 @@ function setRange(k) {
   if (k === 'ly') { a = (y - 1) + '-01-01'; b = (y - 1) + '-12-31'; }
   if (k === 'm') { a = f(new Date(y, m, 1)); b = f(new Date(y, m + 1, 0)); }
   if (k === 'lm') { a = f(new Date(y, m - 1, 1)); b = f(new Date(y, m, 0)); }
-  RG = k; $('#from').value = a; $('#to').value = b;
+  RG = k; $('#from').value = a; $('#to').value = b; ymClear();
   drawRanges();
 }
 
@@ -350,7 +353,26 @@ document.querySelectorAll('#st-chips .chip').forEach(b => b.onclick = () => {
   run();
 });
 $('#rg-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; setRange(b.dataset.rg); run(); });
-['#from', '#to'].forEach(id => $(id).addEventListener('change', () => { RG = null; drawRanges(); run(); }));
+['#from', '#to'].forEach(id => $(id).addEventListener('change', () => { RG = null; ymClear(); drawRanges(); run(); }));
+/* 選年、選月：只選年＝整年；只選月＝今年那個月；兩個都選＝那年那月 */
+function ymClear() { ['#ym-y', '#ym-m'].forEach(s => { const e = $(s); if (e) { e.value = ''; e.classList.remove('on'); } }); }
+{
+  const y0 = new Date().getFullYear(), mo = [...Array(12)].map((_, i) => String(i + 1).padStart(2, '0'));
+  $('#ym-row').innerHTML = `<select class="msel" id="ym-y" aria-label="選年"><option value="">年</option>${Array.from({ length: y0 - 2017 }, (_, i) => y0 - i).map(y => `<option value="${y}">${y - 1911}年</option>`).join('')}</select>` +
+    `<select class="msel" id="ym-m" aria-label="選月"><option value="">月</option>${mo.map(m => `<option value="${m}">${+m}月</option>`).join('')}</select>`;
+  const pick = () => {
+    const ys = $('#ym-y'), ms = $('#ym-m');
+    if (!ys.value && !ms.value) return;
+    const y = ys.value || String(y0), m = ms.value;
+    $('#from').value = m ? `${y}-${m}-01` : `${y}-01-01`;
+    $('#to').value = m ? `${y}-${m}-${String(new Date(+y, +m, 0).getDate()).padStart(2, '0')}` : `${y}-12-31`;
+    RG = null; drawRanges();
+    ys.classList.toggle('on', !!ys.value); ms.classList.toggle('on', !!m);
+    run();
+  };
+  $('#ym-y').onchange = $('#ym-m').onchange = pick;
+}
+
 $('#out').addEventListener('click', e => {
   const so = e.target.closest('[data-sort]');
   if (so) { VSORT = so.dataset.sort; store.set('ap_vsort', VSORT); renderVendors(); return; }
