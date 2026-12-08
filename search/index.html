@@ -311,7 +311,9 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
           <button class="chip" data-range="lastmonth">上月</button>
           <button class="chip" data-range="year">今年</button>
           <button class="chip" data-range="all">全部</button>
-          <select id="o-mon" class="msel" aria-label="選月份"><option value="">選月份</option></select>
+          <span style="flex-basis:100%;height:0"></span>
+          <select id="o-yr" class="msel" aria-label="選年"><option value="">年</option></select>
+          <select id="o-mon" class="msel" aria-label="選月"><option value="">月</option><option value="01">1月</option><option value="02">2月</option><option value="03">3月</option><option value="04">4月</option><option value="05">5月</option><option value="06">6月</option><option value="07">7月</option><option value="08">8月</option><option value="09">9月</option><option value="10">10月</option><option value="11">11月</option><option value="12">12月</option></select>
         </div>
         <p class="hint">資料來自「油資統計表」資料夾的加油紀錄.xlsx，檔案更新後重新整理就查得到。</p>
       </div>
@@ -661,7 +663,7 @@ function setRange(p, r) {
   document.querySelectorAll(`.quick[data-for="${p}"] .chip`).forEach(c => c.classList.toggle('on', c.dataset.range === r));
   monOff(p);
 }
-function monOff(p) { const m = document.getElementById(p + '-mon'); if (m) { m.value = ''; m.classList.remove('on'); } }
+function monOff(p) { [p + '-yr', p + '-mon'].forEach(id => { const m = document.getElementById(id); if (m) { m.value = ''; m.classList.remove('on'); } }); }
 
 function summary(d, unit) {
   return `<div class="sum"><div><b>${money(d.count)}</b><span>${unit}</span></div><div><b>${money(d.total)}</b><span>金額合計（元）</span></div></div>` +
@@ -896,10 +898,10 @@ async function runFuel(force) {
       const fill = (id, vals) => { const sel = $(id), cur = sel.value; sel.innerHTML = '<option value="">全部</option>' + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join(''); sel.value = vals.includes(cur) ? cur : ''; };
       const uniq = k => [...new Set(FUEL.map(r => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
       fill('#o-plate', uniq('plate')); fill('#o-oil', uniq('oil'));
-      const mons = [...new Set(FUEL.map(r => r.date.slice(0, 7)))].sort().reverse();
-      const ms = $('#o-mon'), mc = ms.value;
-      ms.innerHTML = '<option value="">選月份</option>' + mons.map(m => `<option value="${m}">${+m.slice(0, 4) - 1911}年${+m.slice(5)}月</option>`).join('');
-      ms.value = mons.includes(mc) ? mc : '';
+      const yrs = [...new Set(FUEL.map(r => r.date.slice(0, 4)))].sort().reverse();
+      const ys = $('#o-yr'), yc = ys.value;
+      ys.innerHTML = '<option value="">年</option>' + yrs.map(y => `<option value="${y}">${y - 1911}年</option>`).join('');
+      ys.value = yrs.includes(yc) ? yc : '';
     }
     drawFuel();
   } catch (e) { $('#o-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
@@ -925,13 +927,18 @@ function drawFuel() {
         <div class="ox">${kv('油品', esc(r.oil))}${kv('數量', money(r.liters) + ' 公升')}${kv('單價', r.price ? money(r.price) : '')}${kv('金額', r.amount ? money(r.amount) : '')}${kv('折讓', r.disc ? money(r.disc) : '')}${kv('發票號碼', esc(r.inv) || '<i>未填</i>')}${kv('發票日期', esc(r.invDate))}${kv('加油點', esc(r.station))}${kv('原車號', r.orig !== r.plate ? esc(r.orig) : '')}${kv('備註', esc(r.note))}</div>
       </details>`).join('')}</div>`;
 }
-$('#o-mon').onchange = () => {
-  const m = $('#o-mon').value; if (!m) return;
-  const [y, mm] = m.split('-').map(Number);
+// 選年、選月：只選年＝整年；只選月＝今年那個月；兩個都選＝那年那月
+function pickYM() {
+  const ys = $('#o-yr'), ms = $('#o-mon');
+  if (!ys.value && !ms.value) return;
+  const y = ys.value || String(new Date().getFullYear()), m = ms.value;
   document.querySelectorAll('.quick[data-for="o"] .chip').forEach(c => c.classList.remove('on'));
-  $('#o-from').value = m + '-01'; $('#o-to').value = ymd(new Date(y, mm, 0));
-  $('#o-mon').classList.add('on'); drawFuel();
-};
+  $('#o-from').value = m ? `${y}-${m}-01` : `${y}-01-01`;
+  $('#o-to').value = m ? ymd(new Date(+y, +m, 0)) : `${y}-12-31`;
+  ys.classList.toggle('on', !!ys.value); ms.classList.toggle('on', !!m); drawFuel();
+}
+$('#o-yr').onchange = pickYM;
+$('#o-mon').onchange = pickYM;
 $('#o-plate').onchange = drawFuel;
 $('#o-oil').onchange = drawFuel;
 $('#o-q').addEventListener('input', () => FUEL && drawFuel());
