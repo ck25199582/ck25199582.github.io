@@ -72,6 +72,22 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .hd{display:flex;justify-content:space-between;align-items:baseline;margin:4px 2px 10px;gap:8px}
 .hd b{font-size:16px}
 .hd span{font-size:13px;color:var(--muted)}
+.ck{background:var(--card);border:1px solid var(--line);border-left:5px solid #e0a100;border-radius:10px}
+.ck summary{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;list-style:none}
+.ck summary::-webkit-details-marker{display:none}
+.ck summary::after{content:'▸';color:var(--muted);font-size:14px}
+.ck[open] summary::after{content:'▾'}
+.ck .due{white-space:nowrap;font-weight:700;color:var(--warn);min-width:86px}
+.ck .due small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.ck .nm{flex:1;min-width:0;font-size:16px}
+.ck .nm small.cd{color:var(--muted);margin-right:6px;font-size:14px}
+.ck .nm span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.ck .amt{font-weight:700;white-space:nowrap}
+.ck .bl{border-top:1px solid var(--line);padding:6px 14px 10px}
+.ck .bl div{display:flex;justify-content:space-between;gap:8px;padding:5px 0;font-size:14px;border-bottom:1px dashed var(--line)}
+.ck .bl div:last-child{border-bottom:0}
+.ck .bl i{font-style:normal;color:var(--muted);font-size:13px;margin-left:6px}
+.ck .bl .nt{display:block;color:var(--muted);font-size:13px}
 .msg{text-align:center;color:var(--muted);padding:24px 8px;font-size:15px}
 .err{color:var(--danger)}
 .muted{color:var(--muted)}
@@ -235,7 +251,7 @@ function run() {
   $('#rangeBox').classList.toggle('hidden', !q && STATUS !== 'paid' && STATUS !== '');
   drawRanges();
   history.replaceState(null, '', q ? '#' + encodeURIComponent(q) : location.pathname);
-  if (!q && (STATUS === 'unpaid' || STATUS === 'check')) return renderOverview();
+  if (!q && STATUS === 'unpaid') return renderOverview();
   return runQuery();
 }
 
@@ -288,11 +304,35 @@ async function runQuery(quiet) {
   }
   LAST = { c, code: byCodeQ ? q : '', r, filters };
   if (c || byCodeQ) h += `<div class="row exp"><span class="muted">輸出對帳表，傳給客戶：</span><button class="btn" data-exp="pdf">PDF</button><button class="btn sec" data-exp="jpg">JPG</button></div>`;
-  if (c) h += `<div class="hd"><b>${c.code ? `<span>${esc(c.code)}</span> ` : ''}${esc(c.client)}</b><span>由新到舊</span></div>`;
+  if (c && STATUS !== 'check') h += `<div class="hd"><b>${c.code ? `<span>${esc(c.code)}</span> ` : ''}${esc(c.client)}</b><span>由新到舊</span></div>`;
   if (!r.rows.length) h += `<p class="msg">${q && !c ? '找不到這個客戶，換個寫法試試（名稱的一部分或編號）' : '沒有符合的帳'}</p>`;
-  h += '<div class="list">' + r.rows.map(x => card(x, r.today, !c)).join('') + '</div>';
+  if (STATUS === 'check') h += checkList(r.rows, !c);
+  else h += '<div class="list">' + r.rows.map(x => card(x, r.today, !c)).join('') + '</div>';
   if (r.capped) h += `<p class="msg">只顯示最新 ${r.rows.length} 筆，請縮小日期範圍</p>`;
   $('#out').innerHTML = h;
+}
+
+/* 未到期支票：同一客戶、同一到期日、同一收款日算一張票，依到期日由近到遠，點開才看對應月份和發票 */
+function checkList(rows, showClient) {
+  const g = new Map();
+  rows.forEach(x => {
+    const k = x[2] + '|' + x[14] + '|' + x[12];
+    if (!g.has(k)) g.set(k, { code: x[1], client: x[2], due: x[14], got: x[12], total: 0, bills: [] });
+    const o = g.get(k); o.total += x[10]; o.bills.push(x);
+  });
+  const list = [...g.values()].sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : byCode(a, b));
+  if (!list.length) return '';
+  let h = `<div class="hd"><b>${list.length} 張支票未到期</b><span>依到期日排，點開看月份、發票</span></div><div class="list">`;
+  h += list.map(o => {
+    o.bills.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    const months = o.bills.map(x => x[3]).filter(Boolean).join('、');
+    return `<details class="ck"><summary><div class="due">${d(o.due)}<small>到期</small></div>
+      <div class="nm">${showClient ? (o.code ? `<small class="cd">${esc(o.code)}</small>` : '') + esc(o.client) : esc(months || '—')}
+      <span>${showClient ? `${o.bills.length} 筆帳` : `${o.bills.length} 筆帳`}${o.got ? `・${d(o.got)} 收票` : ''}</span></div>
+      <div class="amt">${money(o.total)}</div></summary>
+      <div class="bl">${o.bills.map(x => `<div><span>${esc(x[3] || '—')}${x[5] ? `<i>發票 ${esc(x[5])}</i>` : '<i>沒有發票號碼</i>'}${x[4] ? `<i>${d(x[4])}</i>` : ''}${x[15] ? `<span class="nt">備註：${esc(x[15])}</span>` : ''}</span><b>${money(x[10])}</b></div>`).join('')}</div></details>`;
+  }).join('');
+  return h + '</div>';
 }
 
 // [0 出帳日, 1 編號, 2 客戶, 3 內容, 4 發票日, 5 發票號碼, 6 行, 7 金額, 8 稅金, 9 其他, 10 總金額, 11 已收, 12 收款日, 13 方式, 14 支票日期, 15 備註]
@@ -486,7 +526,7 @@ async function refresh(quiet) {
   try { o = await api('arOverview', quiet ? {} : { check: true }, quiet); } finally { $('#loading div').textContent = '讀取中…'; }
   const changed = o.updated !== lastUpdated;
   OV = o; fillClients();
-  if (changed || !quiet) { const q = $('#q').value.trim(); if (!q && (STATUS === 'unpaid' || STATUS === 'check')) renderOverview(); else await runQuery(quiet); }
+  if (changed || !quiet) { const q = $('#q').value.trim(); if (!q && STATUS === 'unpaid') renderOverview(); else await runQuery(quiet); }
 }
 window.addEventListener('autoupdate:data', async () => {
   if (quietBusy || $('#loading').style.display === 'flex') return;
