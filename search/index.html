@@ -770,6 +770,7 @@ function stmtBox() {
     </div>
     <table><thead><tr><th>序號</th><th>日期</th><th>機械名稱</th><th>起點</th><th>訖點</th><th>數量</th><th>單價</th><th>總計</th><th>備註</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td class="c">${roc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td><td class="c">1</td><td class="n">${money(r[10])}</td><td class="n">${money(r[10])}</td><td class="note">${esc(r[11])}</td></tr>`).join('')}
+    <tr class="blank">${'<td>&nbsp;</td>'.repeat(9)}</tr>
     <tr class="tot"><td colspan="7" class="c">金額</td><td class="n">${money(sum)}</td><td></td></tr>
     ${cu.vat ? `<tr class="tot"><td colspan="7" class="c">營業稅率5%</td><td class="n">${money(tax)}</td><td></td></tr>` : ''}
     <tr class="tot"><td colspan="7" class="c">總金額</td><td class="n"><b>${money(sum + tax)}</b></td><td></td></tr></tbody></table>`;
