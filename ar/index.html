@@ -48,7 +48,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .item .date{font-size:13px;color:var(--muted)}
 .item .amt{font-weight:700;color:var(--pri);white-space:nowrap;font-size:17px}
 .item .main{font-size:17px;font-weight:600;margin:4px 0 2px}
-.item .main small{font-weight:400;color:var(--muted);font-size:14px;margin-left:6px}
+.item .main small.cd{font-weight:400;color:var(--muted);font-size:14px;margin-right:6px}
 .item .sub{font-size:13px;color:var(--muted)}
 .item .pay{margin-top:8px;font-size:15px;line-height:1.7}
 .item .note{font-size:13px;color:var(--muted);margin-top:4px}
@@ -62,7 +62,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .cl:hover{box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .cl .nm{flex:1;min-width:0}
 .cl .nm b{font-size:17px}
-.cl .nm small{color:var(--muted);margin-left:6px}
+.cl .nm small.cd{color:var(--muted);margin-right:6px;font-size:14px}
 .cl .nm span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 .cl .r{text-align:right;white-space:nowrap}
 .cl .r b{display:block;color:var(--danger)}
@@ -259,7 +259,7 @@ function renderOverview() {
   let h = `<div class="sum"><div><b>${list.length}</b><span>家客戶</span></div><div><b>${n}</b><span>筆</span></div><div><b class="${check ? 'warn' : 'no'}">${money(tot)}</b><span>${check ? '支票未到期金額' : '未收金額'}</span></div></div>`;
   h += `<div class="hd"><b>${check ? '有支票還沒到期的客戶' : '還有帳沒收的客戶'}</b><span>依編號排，點客戶看明細</span></div>`;
   if (!list.length) h += `<p class="msg">${check ? '目前沒有未到期的支票' : '目前每一筆都已收款'}</p>`;
-  h += '<div class="list">' + list.map(c => `<button class="cl" data-c="${esc(c.client)}"><div class="nm"><b>${esc(c.client)}</b><small>${esc(c.code)}</small>
+  h += '<div class="list">' + list.map(c => `<button class="cl" data-c="${esc(c.client)}"><div class="nm">${c.code ? `<small class="cd">${esc(c.code)}</small>` : ''}<b>${esc(c.client)}</b>
     <span>${check ? `${c.checkN} 張支票未到期` : `${c.unpaidN} 筆未收，最早 ${d(c.oldest)} 出帳`}</span></div>
     <div class="r"><b class="${check ? 'warn' : ''}">${money(check ? c.check : c.unpaid)}</b></div></button>`).join('') + '</div>';
   $('#out').innerHTML = h;
@@ -288,7 +288,7 @@ async function runQuery(quiet) {
   }
   LAST = { c, code: byCodeQ ? q : '', r, filters };
   if (c || byCodeQ) h += `<div class="row exp"><span class="muted">輸出對帳表，傳給客戶：</span><button class="btn" data-exp="pdf">PDF</button><button class="btn sec" data-exp="jpg">JPG</button></div>`;
-  if (c) h += `<div class="hd"><b>${esc(c.client)} <span>${esc(c.code)}</span></b><span>由新到舊</span></div>`;
+  if (c) h += `<div class="hd"><b>${c.code ? `<span>${esc(c.code)}</span> ` : ''}${esc(c.client)}</b><span>由新到舊</span></div>`;
   if (!r.rows.length) h += `<p class="msg">${q && !c ? '找不到這個客戶，換個寫法試試（名稱的一部分或編號）' : '沒有符合的帳'}</p>`;
   h += '<div class="list">' + r.rows.map(x => card(x, r.today, !c)).join('') + '</div>';
   if (r.capped) h += `<p class="msg">只顯示最新 ${r.rows.length} 筆，請縮小日期範圍</p>`;
@@ -315,7 +315,7 @@ function card(x, today, showClient) {
   const detail = [`金額 ${money(x[7])}`, x[8] ? `稅 ${money(x[8])}` : '', x[9] ? `其他 ${money(x[9])}` : ''].filter(Boolean).join('＋');
   return `<div class="item ${cls}">
     <div class="top"><span class="date">出帳 ${d(x[0])}${x[6] ? '・' + esc(x[6]) : ''}${x[5] ? '・發票 ' + esc(x[5]) : ''}</span><span class="amt">${money(x[10])}</span></div>
-    <div class="main">${showClient ? esc(x[2]) + `<small>${esc(x[1])}</small> ` : ''}${esc(x[3])}</div>
+    <div class="main">${showClient ? (x[1] ? `<small class="cd">${esc(x[1])}</small>` : '') + esc(x[2]) + ' ' : ''}${esc(x[3])}</div>
     <div class="sub">${detail}${x[4] ? `・發票日 ${d(x[4])}` : ''}</div>
     <div class="pay">${pay}</div>
     ${x[15] ? `<div class="note">備註：${esc(x[15])}</div>` : ''}
@@ -432,7 +432,7 @@ function openStmt() {
   const { c, code, r } = LAST;
   if (r.capped) return alert(`符合的帳超過 ${r.rows.length} 筆，請先把日期範圍縮小再輸出。`);
   $('#st-name').value = store.get(stKey()) || (c ? c.client : code);
-  $('#st-info').textContent = `${c ? c.client + (c.code ? '（' + c.code + '）' : '') : code}：${r.count} 筆，總金額 ${money(r.sum.total)}，其中未收 ${money(r.sum.unpaid)}`;
+  $('#st-info').textContent = `${c ? (c.code ? c.code + ' ' : '') + c.client : code}：${r.count} 筆，總金額 ${money(r.sum.total)}，其中未收 ${money(r.sum.unpaid)}`;
   $('#stmt').classList.remove('hidden');
 }
 function stmtBox() {
@@ -456,7 +456,7 @@ function stmtBox() {
       <div class="two"><span>${c && c.code ? '客戶編號：' + esc(c.code) : code ? '客戶編號：' + esc(code) : ''}</span><span>列表日期：${roc(ymd(new Date()))}</span></div>
     </div>
     <table><thead><tr><th>序號</th><th>出帳日期</th>${c ? '' : '<th>客戶</th>'}<th>內容</th><th>發票號碼</th><th>金額</th><th>稅金</th><th>其他</th><th>總金額</th><th>收款</th><th>收款日</th><th>方式</th><th>支票到期</th></tr></thead>
-    <tbody>${rows.map((x, i) => `<tr class="${x[11] ? '' : 'no'}"><td class="c">${i + 1}</td><td class="c">${roc(x[0])}</td>${c ? '' : `<td>${esc(x[2])}</td>`}<td>${esc(x[3])}</td><td class="c">${esc(x[5])}</td><td class="n">${money(x[7])}</td><td class="n">${x[8] ? money(x[8]) : ''}</td><td class="n">${x[9] ? money(x[9]) : ''}</td><td class="n">${money(x[10])}</td><td class="c">${x[11] ? '已收' : '<b>未收</b>'}</td><td class="c">${x[12] ? roc(x[12]) : ''}</td><td class="c">${esc(x[13])}</td><td class="c">${x[14] ? roc(x[14]) : ''}</td></tr>`).join('')}
+    <tbody>${rows.map((x, i) => `<tr class="${x[11] ? '' : 'no'}"><td class="c">${i + 1}</td><td class="c">${roc(x[0])}</td>${c ? '' : `<td>${esc((x[1] ? x[1] + ' ' : '') + x[2])}</td>`}<td>${esc(x[3])}</td><td class="c">${esc(x[5])}</td><td class="n">${money(x[7])}</td><td class="n">${x[8] ? money(x[8]) : ''}</td><td class="n">${x[9] ? money(x[9]) : ''}</td><td class="n">${money(x[10])}</td><td class="c">${x[11] ? '已收' : '<b>未收</b>'}</td><td class="c">${x[12] ? roc(x[12]) : ''}</td><td class="c">${esc(x[13])}</td><td class="c">${x[14] ? roc(x[14]) : ''}</td></tr>`).join('')}
     <tr class="tot"><td colspan="${c ? 4 : 5}" class="c">合計（${rows.length} 筆）</td><td class="n">${money(s.amt)}</td><td class="n">${money(s.tax)}</td><td class="n">${s.oth ? money(s.oth) : ''}</td><td class="n">${money(s.tot)}</td><td colspan="4"></td></tr>
     ${STATUS === '' ? `<tr class="tot"><td colspan="${c ? 7 : 8}" class="c">已收</td><td class="n">${money(s.paid)}</td><td colspan="4"></td></tr>
     <tr class="tot"><td colspan="${c ? 7 : 8}" class="c">未收</td><td class="n"><b>${money(s.un)}</b></td><td colspan="4"></td></tr>` : ''}
