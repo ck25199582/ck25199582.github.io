@@ -197,6 +197,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
     <button data-tab="maint">維修保養</button>
     <button data-tab="fleet">車輛管理</button>
     <button data-tab="insp">驗車</button>
+    <button data-tab="cust">客戶</button>
   </nav>
   <main>
     <!-- 車趟查詢 -->
@@ -258,6 +259,15 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
       <div id="f-out"></div>
     </div>
 
+    <!-- 客戶名單（出車記錄表的「客戶名單」工作表） -->
+    <div id="tab-cust" class="tab hidden">
+      <div class="card">
+        <input id="c-q" placeholder="搜尋編號、名稱、統編、電話" autocomplete="off">
+        <p class="hint">資料來自卡車出車記錄表的「客戶名單」，出車記錄表更新後會自動跟著更新。按「查車趟」會直接查這個客戶的車趟。</p>
+      </div>
+      <div id="c-out"></div>
+    </div>
+
     <!-- 驗車時間表（照「驗車.xlsx」的排法） -->
     <div id="tab-insp" class="tab hidden">
       <div id="i-out"></div>
@@ -290,6 +300,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
     <div class="sheet-hd"><b>產生對帳單</b><button class="x" id="st-close" aria-label="關閉">✕</button></div>
     <p class="muted" id="st-info"></p>
     <div class="grid">
+      <div class="full hidden" id="st-pick-w"><label id="st-pick-l">客戶資料</label><select id="st-pick" aria-label="選擇客戶資料"></select></div>
       <div class="full"><label>客戶名稱</label><input id="st-name"></div>
       <div class="full"><label>客戶地址</label><input id="st-addr" placeholder="可留空"></div>
       <div><label>統一編號</label><input id="st-tax" inputmode="numeric" placeholder="可留空"></div>
@@ -299,7 +310,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
     </div>
     <label class="chk"><input type="checkbox" id="st-vat" checked> 加 5% 營業稅</label>
 
-    <p class="muted small">客戶地址、統編會記在這支手機或這台電腦，下次自動帶入。</p>
+    <p class="muted small">客戶名單有資料的會自動帶入；同一個客戶有多筆時，在最上面選一筆。手動改過的會記在這支手機或這台電腦。</p>
     <div class="row"><button class="btn" id="st-pdf">輸出 PDF</button><button class="btn sec" id="st-jpg">輸出 JPG</button></div>
   </div>
 </div>
@@ -351,7 +362,7 @@ async function start() {
   lastUpdated = Math.max(META.trips.updated || 0, META.maint.updated || 0);
   fillMeta();
   const tab = (location.hash || '#trips').slice(1);
-  switchTab(['trips', 'maint', 'fleet', 'insp'].includes(tab) ? tab : 'trips');
+  switchTab(['trips', 'maint', 'fleet', 'insp', 'cust'].includes(tab) ? tab : 'trips');
 }
 
 function fillMeta(keepVcat) {
@@ -572,6 +583,7 @@ function switchTab(tab) {
   if (tab === 'maint') { setRange('m', 'year'); runMaint(); }
   if (tab === 'fleet') runFleet();
   if (tab === 'insp') runInsp();
+  if (tab === 'cust') runCust();
 }
 
 const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -803,6 +815,82 @@ const roc = d => { const [y, m, dd] = d.split('-'); return `${+y - 1911}/${m}/${
 const ls = { get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 // 對帳單抬頭：兩家公司一起顯示
 const CO = { name: '正國機械工程 / 正昌交通股份 有限公司', tax: '25199582 / 07096607', addr: '新竹市中華路一段78巷26號', tel: '03-5329988' };
+/* 客戶名單：依標題對應欄位（編號、全名、統編、地址、電話） */
+let CUST = null, custLoading = null;
+function custCols(h) {
+  const find = (...keys) => { for (const k of keys) { const i = h.findIndex(x => x === k); if (i >= 0) return i; } for (const k of keys) { const i = h.findIndex(x => x.includes(k)); if (i >= 0) return i; } return -1; };
+  return { code: find('編號', '代號'), name: find('全名', '客戶全名', '公司名稱', '名稱', '客戶'), tax: find('統編', '統一編號'), addr: find('地址'), tel: find('電話', 'TEL', 'Tel') };
+}
+function loadCust() {
+  if (CUST) return Promise.resolve(CUST);
+  // 不跳讀取中畫面（對帳單視窗開著時在背景讀）
+  if (!custLoading) custLoading = fetch(API_URL, { method: 'POST', body: JSON.stringify({ password: PW, action: 'clients' }) }).then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.error || '發生錯誤'); return j.data; }).then(d => {
+    const c = custCols(d.header || []), g = (r, i) => i >= 0 ? (r[i] || '') : '';
+    CUST = { header: d.header || [], cols: c, list: (d.rows || []).map(r => ({ r, code: g(r, c.code), name: g(r, c.name), tax: g(r, c.tax), addr: g(r, c.addr), tel: g(r, c.tel) })).filter(x => x.code || x.name) };
+    return CUST;
+  }).finally(() => { custLoading = null; });
+  return custLoading;
+}
+// 車趟的客戶 → 客戶名單：先比編號，再比全名，最後全名包含
+function custMatches(name) {
+  if (!CUST || !name) return [];
+  const n = name.trim(), L = CUST.list;
+  let m = L.filter(x => x.code === n);
+  if (!m.length) m = L.filter(x => x.name === n);
+  if (!m.length) m = L.filter(x => x.name && x.name.includes(n));
+  return m;
+}
+async function runCust() {
+  if (!CUST) $('#c-out').innerHTML = '<p class="msg">讀取客戶名單中…（第一次約需 20 秒）</p>';
+  try { await loadCust(); drawCust(); } catch (e) { $('#c-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
+}
+function drawCust() {
+  const q = $('#c-q').value.trim().toUpperCase();
+  const { header, cols } = CUST;
+  let list = CUST.list;
+  if (q) list = list.filter(x => x.r.join(' ').toUpperCase().includes(q));
+  const shown = list.slice(0, 200);
+  const main = new Set([cols.code, cols.name]);
+  $('#c-out').innerHTML = `<p class="muted" style="font-size:13px;margin:0 0 8px">共 ${CUST.list.length} 筆${q ? `，符合 ${list.length} 筆` : ''}${list.length > 200 ? '，只列前 200 筆' : ''}</p>` +
+    (shown.length ? '<div class="list fl">' + shown.map(x => `
+    <div class="item">
+      <div class="info">
+        <div class="main">${x.code ? `<span class="tag" style="margin:0 6px 0 0">${esc(x.code)}</span>` : ''}${esc(x.name || x.code)}</div>
+        ${header.map((h, i) => main.has(i) || !x.r[i] ? '' : `<div class="sub"><span class="muted">${esc(h || '—')}：</span>${esc(x.r[i])}</div>`).join('')}
+      </div>
+      ${x.code || x.name ? `<button class="tog" data-trips="${esc(x.code || x.name)}">查車趟</button>` : ''}
+    </div>`).join('') + '</div>' : '<p class="msg">找不到符合的客戶</p>');
+}
+$('#c-q').addEventListener('input', () => CUST && drawCust());
+$('#c-out').addEventListener('click', e => {
+  const b = e.target.closest('[data-trips]'); if (!b) return;
+  $('#t-client').value = b.dataset.trips;
+  loaded.trips = true; switchTab('trips'); runTrips();
+});
+
+function fillStmtFrom(x) {
+  if (!x) return;
+  $('#st-name').value = x.name || x.code; $('#st-addr').value = x.addr; $('#st-tax').value = x.tax; $('#st-tel').value = x.tel;
+}
+$('#st-pick').onchange = () => { const L = $('#st-pick')._list || []; fillStmtFrom(L[+$('#st-pick').value]); };
+async function stmtCust(c, cu) {
+  $('#st-pick-w').classList.add('hidden');
+  try { await loadCust(); } catch (e) { return; }
+  if ($('#stmt').classList.contains('hidden')) return;
+  const m = custMatches(c);
+  if (!m.length) return;
+  const sel = $('#st-pick'); sel._list = m;
+  // 上次選過的（全名一樣）優先
+  let pick = Math.max(0, m.findIndex(x => cu.name && (x.name || x.code) === cu.name));
+  if (m.length > 1) {
+    sel.innerHTML = m.map((x, i) => `<option value="${i}">${esc([x.name || x.code, x.tax && '統編 ' + x.tax, x.addr].filter(Boolean).join('｜'))}</option>`).join('');
+    sel.value = String(pick);
+    $('#st-pick-l').textContent = `客戶資料（「${c}」有 ${m.length} 筆，請選一筆）`;
+    $('#st-pick-w').classList.remove('hidden');
+  }
+  fillStmtFrom(m[pick]);
+}
+
 function openStmt() {
   if (!lastTrips) return;
   const { f, d } = lastTrips;
@@ -817,6 +905,7 @@ function openStmt() {
   $('#st-info').textContent = `${c}：共 ${d.count} 趟，金額 ${money(d.total)} 元` + (d.capped ? `。注意：只抓到最新 ${d.rows.length} 筆，請把日期範圍縮小再產生。` : '');
   $('#st-info').classList.toggle('err', !!d.capped);
   $('#stmt').classList.remove('hidden');
+  stmtCust(c, cu);   // 客戶名單有的話自動帶入抬頭、統編、地址、電話
 }
 function stmtBox() {
   const { d } = lastTrips;
