@@ -182,6 +182,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
 .foot{font-size:12px;color:var(--muted);text-align:center;margin:16px 0 8px}
 /* 油料條列 */
 .ol{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.vg>.ol{border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px}
 .ol .oh,.ol summary{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.1fr) minmax(0,.9fr);gap:8px;padding:13px 14px;align-items:center}
 .ol .oh{font-size:14px;font-weight:600;color:#555;background:#f6f7f9;border-bottom:1px solid var(--line);padding-top:9px;padding-bottom:9px}
 .ol .oh span:last-child,.ol .oa{text-align:right}
@@ -924,11 +925,20 @@ function drawFuel() {
   const rank = k => (stop[k] ? 100 : 0) + (CAT_ORDER.includes(cat(k)) ? CAT_ORDER.indexOf(cat(k)) : 3);
   rows.sort((a, b) => rank(a.plate) - rank(b.plate) || a.plate.localeCompare(b.plate, 'zh-Hant') || b.date.localeCompare(a.date));
   const kv = (k, v) => v ? `<div><span>${k}</span>${v}</div>` : '';
+  // 依車號摺疊：點車號展開，每筆再點開看油品、數量、單價、發票號碼
+  const groups = [], gi = {};
+  rows.forEach(r => { const k = r.plate || '（未填車號）'; (gi[k] || (gi[k] = (groups.push({ k, rows: [] }), groups[groups.length - 1]))).rows.push(r); });
+  const open = groups.length === 1;
   $('#o-out').innerHTML = `<div class="sum"><div><b>${money(L(rows))}</b><span>公升（共 ${money(rows.length)} 筆）</span></div><div><b>${money(A(rows))}</b><span>元（扣折讓後）</span></div></div>` +
-    `<div class="ol"><div class="oh"><span>車號</span><span>日期</span><span>金額</span></div>${rows.map(r => `
-      <details><summary><span class="op">${esc(r.plate || '（未填）')}</span><span class="od">${esc(r.date)}</span><span class="oa">${money(r.amount - r.disc)}</span></summary>
-        <div class="ox">${kv('油品', esc(r.oil))}${kv('數量', money(r.liters) + ' 公升')}${kv('單價', r.price ? money(r.price) : '')}${kv('金額', r.amount ? money(r.amount) : '')}${kv('折讓', r.disc ? money(r.disc) : '')}${kv('發票號碼', esc(r.inv) || '<i>未填</i>')}${kv('發票日期', esc(r.invDate))}${kv('加油點', esc(r.station))}${kv('原車號', r.orig !== r.plate ? esc(r.orig) : '')}${kv('備註', esc(r.note))}</div>
-      </details>`).join('')}</div>`;
+    groups.map(g => `
+    <details class="vg${stop[g.k] ? ' off' : ''}"${open ? ' open' : ''}>
+      <summary><span class="vh"><span class="vn">${esc(g.k)}</span>${cat(g.k) ? `<span class="tag">${esc(cat(g.k))}</span>` : ''}${stop[g.k] ? '<span class="tag">停駛</span>' : ''}
+        <span class="vs">${g.rows.length} 筆・${money(L(g.rows))} 公升</span></span><span class="amt">$${money(A(g.rows))}</span></summary>
+      <div class="ol"><div class="oh"><span>日期</span><span>公升</span><span>金額</span></div>${g.rows.map(r => `
+        <details><summary><span class="od">${esc(r.date)}</span><span class="od">${money(r.liters)}</span><span class="oa">${money(r.amount - r.disc)}</span></summary>
+          <div class="ox">${kv('油品', esc(r.oil))}${kv('數量', money(r.liters) + ' 公升')}${kv('單價', r.price ? money(r.price) : '')}${kv('金額', r.amount ? money(r.amount) : '')}${kv('折讓', r.disc ? money(r.disc) : '')}${kv('發票號碼', esc(r.inv) || '<i>未填</i>')}${kv('發票日期', esc(r.invDate))}${kv('加油點', esc(r.station))}${kv('原車號', r.orig !== r.plate ? esc(r.orig) : '')}${kv('備註', esc(r.note))}</div>
+        </details>`).join('')}</div>
+    </details>`).join('');
 }
 // 選年、選月（車趟、維修、油料共用）：只選年＝整年；只選月＝今年那個月；兩個都選＝那年那月
 const YM_RUN = { t: () => runTrips(), m: () => runMaint(), o: () => drawFuel() };
