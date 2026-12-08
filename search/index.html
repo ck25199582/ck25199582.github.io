@@ -84,6 +84,8 @@ select{height:42px}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .chip{border:1px solid #cfd3d8;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:var(--text);cursor:pointer;font-family:inherit}
 .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.msel{width:auto;border:1px solid #cfd3d8;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:var(--text);font-family:inherit;height:auto}
+.msel.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .sum{display:flex;gap:10px;margin-bottom:12px}
 .sum div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}
 .sum b{display:block;font-size:22px;color:var(--pri)}
@@ -309,6 +311,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
           <button class="chip" data-range="lastmonth">上月</button>
           <button class="chip" data-range="year">今年</button>
           <button class="chip" data-range="all">全部</button>
+          <select id="o-mon" class="msel" aria-label="選月份"><option value="">選月份</option></select>
         </div>
         <p class="hint">資料來自「油資統計表」資料夾的加油紀錄.xlsx，檔案更新後重新整理就查得到。</p>
       </div>
@@ -656,7 +659,9 @@ function setRange(p, r) {
   if (r === 'year') { f = now.getFullYear() + '-01-01'; t = ymd(now); }
   $(`#${p}-from`).value = f; $(`#${p}-to`).value = t;
   document.querySelectorAll(`.quick[data-for="${p}"] .chip`).forEach(c => c.classList.toggle('on', c.dataset.range === r));
+  monOff(p);
 }
+function monOff(p) { const m = document.getElementById(p + '-mon'); if (m) { m.value = ''; m.classList.remove('on'); } }
 
 function summary(d, unit) {
   return `<div class="sum"><div><b>${money(d.count)}</b><span>${unit}</span></div><div><b>${money(d.total)}</b><span>金額合計（元）</span></div></div>` +
@@ -768,7 +773,7 @@ document.querySelectorAll('select.pick').forEach(sel => {
   // 選單打開前先對齊目前的文字，選「全部」或同一個值都會觸發
   sel.addEventListener('focus', () => { sync(); if (inp.value.trim() && !sel.value) sel.value = '__typed__'; });
 });
-const offChips = p => document.querySelectorAll(`.quick[data-for="${p}"] .chip`).forEach(c => c.classList.remove('on'));
+const offChips = p => { document.querySelectorAll(`.quick[data-for="${p}"] .chip`).forEach(c => c.classList.remove('on')); monOff(p); };
 DateRange.attach($('#t-from'), $('#t-to'), { onChange: () => { offChips('t'); runTrips(); } });
 DateRange.attach($('#m-from'), $('#m-to'), { onChange: () => { offChips('m'); runMaint(); } });
 DateRange.attach($('#o-from'), $('#o-to'), { onChange: () => { offChips('o'); drawFuel(); } });
@@ -891,6 +896,10 @@ async function runFuel(force) {
       const fill = (id, vals) => { const sel = $(id), cur = sel.value; sel.innerHTML = '<option value="">全部</option>' + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join(''); sel.value = vals.includes(cur) ? cur : ''; };
       const uniq = k => [...new Set(FUEL.map(r => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
       fill('#o-plate', uniq('plate')); fill('#o-oil', uniq('oil'));
+      const mons = [...new Set(FUEL.map(r => r.date.slice(0, 7)))].sort().reverse();
+      const ms = $('#o-mon'), mc = ms.value;
+      ms.innerHTML = '<option value="">選月份</option>' + mons.map(m => `<option value="${m}">${+m.slice(0, 4) - 1911}年${+m.slice(5)}月</option>`).join('');
+      ms.value = mons.includes(mc) ? mc : '';
     }
     drawFuel();
   } catch (e) { $('#o-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
@@ -916,6 +925,13 @@ function drawFuel() {
         <div class="ox">${kv('油品', esc(r.oil))}${kv('數量', money(r.liters) + ' 公升')}${kv('單價', r.price ? money(r.price) : '')}${kv('金額', r.amount ? money(r.amount) : '')}${kv('折讓', r.disc ? money(r.disc) : '')}${kv('發票號碼', esc(r.inv) || '<i>未填</i>')}${kv('發票日期', esc(r.invDate))}${kv('加油點', esc(r.station))}${kv('原車號', r.orig !== r.plate ? esc(r.orig) : '')}${kv('備註', esc(r.note))}</div>
       </details>`).join('')}</div>`;
 }
+$('#o-mon').onchange = () => {
+  const m = $('#o-mon').value; if (!m) return;
+  const [y, mm] = m.split('-').map(Number);
+  document.querySelectorAll('.quick[data-for="o"] .chip').forEach(c => c.classList.remove('on'));
+  $('#o-from').value = m + '-01'; $('#o-to').value = ymd(new Date(y, mm, 0));
+  $('#o-mon').classList.add('on'); drawFuel();
+};
 $('#o-plate').onchange = drawFuel;
 $('#o-oil').onchange = drawFuel;
 $('#o-q').addEventListener('input', () => FUEL && drawFuel());
