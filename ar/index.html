@@ -113,15 +113,10 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
       </div>
       <div id="rangeBox" class="hidden">
         <div class="grid" style="margin-top:12px">
-          <div><label for="from">出帳日期 從</label><input type="date" id="from"></div>
+          <div><label for="from" id="lb-from">出帳日期 從</label><input type="date" id="from"></div>
           <div><label for="to">到</label><input type="date" id="to"></div>
         </div>
-        <div class="quick" id="rg-chips">
-          <button class="chip" data-rg="6m">近半年</button>
-          <button class="chip" data-rg="y">今年</button>
-          <button class="chip" data-rg="ly">去年</button>
-          <button class="chip on" data-rg="">全部期間</button>
-        </div>
+        <div class="quick" id="rg-chips"></div>
       </div>
     </div>
     <div id="out"></div>
@@ -195,17 +190,31 @@ function run() {
   const q = $('#q').value.trim();
   $('#qClear').classList.toggle('hidden', !q);
   $('#rangeBox').classList.toggle('hidden', !q && STATUS !== 'paid' && STATUS !== '');
+  drawRanges();
   history.replaceState(null, '', q ? '#' + encodeURIComponent(q) : location.pathname);
   if (!q && (STATUS === 'unpaid' || STATUS === 'check')) return renderOverview();
   return runQuery();
 }
 
+/* 依客戶編號排：公、竹、北、豐、其、路，其他字頭（怪…）在後，沒有編號的最後；同字頭照數字 */
+const PREFIX = ['公', '竹', '北', '豐', '其', '路'];
+function codeKey(c) {
+  const m = String(c.code || '').match(/^(\D*)(\d+)/);
+  if (!m) return [99, '', 0];
+  const i = PREFIX.indexOf(m[1]);
+  return [i < 0 ? 50 : i, m[1], Number(m[2])];
+}
+function byCode(a, b) {
+  const x = codeKey(a), y = codeKey(b);
+  return x[0] - y[0] || x[1].localeCompare(y[1], 'zh-Hant') || x[2] - y[2] || a.client.localeCompare(b.client, 'zh-Hant');
+}
+
 function renderOverview() {
   const check = STATUS === 'check';
-  const list = OV.clients.filter(c => check ? c.checkN : c.unpaidN).sort((a, b) => check ? b.check - a.check : b.unpaid - a.unpaid);
+  const list = OV.clients.filter(c => check ? c.checkN : c.unpaidN).sort(byCode);
   const tot = list.reduce((s, c) => s + (check ? c.check : c.unpaid), 0), n = list.reduce((s, c) => s + (check ? c.checkN : c.unpaidN), 0);
   let h = `<div class="sum"><div><b>${list.length}</b><span>家客戶</span></div><div><b>${n}</b><span>筆</span></div><div><b class="${check ? 'warn' : 'no'}">${money(tot)}</b><span>${check ? '支票未到期金額' : '未收金額'}</span></div></div>`;
-  h += `<div class="hd"><b>${check ? '有支票還沒到期的客戶' : '還有帳沒收的客戶'}</b><span>點客戶看明細</span></div>`;
+  h += `<div class="hd"><b>${check ? '有支票還沒到期的客戶' : '還有帳沒收的客戶'}</b><span>依編號排，點客戶看明細</span></div>`;
   if (!list.length) h += `<p class="msg">${check ? '目前沒有未到期的支票' : '目前每一筆都已收款'}</p>`;
   h += '<div class="list">' + list.map(c => `<button class="cl" data-c="${esc(c.client)}"><div class="nm"><b>${esc(c.client)}</b><small>${esc(c.code)}</small>
     <span>${check ? `${c.checkN} 張支票未到期` : `${c.unpaidN} 筆未收，最早 ${d(c.oldest)} 出帳`}</span></div>
@@ -216,9 +225,9 @@ function renderOverview() {
 async function runQuery(quiet) {
   const q = $('#q').value.trim(), my = ++seq;
   // 打的是編號（例：公005）：同編號的客戶一起列；打的是客戶名稱：只列那一家
-  const byCode = q && OV.clients.some(x => x.code && x.code.toUpperCase() === q.toUpperCase());
-  const c = q && !byCode ? matchClient(q) : null;
-  const filters = { q: c ? c.client : q, exact: c || byCode ? '1' : '', status: STATUS, from: $('#from').value, to: $('#to').value };
+  const byCodeQ = q && OV.clients.some(x => x.code && x.code.toUpperCase() === q.toUpperCase());
+  const c = q && !byCodeQ ? matchClient(q) : null;
+  const filters = { q: c ? c.client : q, exact: c || byCodeQ ? '1' : '', status: STATUS, from: $('#from').value, to: $('#to').value, by: rangeMode() };
   let r;
   try { r = await api('ar', { filters }, quiet); }
   catch (e) { if (!quiet) $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
@@ -230,7 +239,7 @@ async function runQuery(quiet) {
     // 單一客戶：另外標出這家目前還沒收的
     h += `<div class="sum"><div><b>${r.count}</b><span>筆</span></div><div><b class="no">${money(c.unpaid)}</b><span>未收（${c.unpaidN} 筆）</span></div><div><b class="warn">${money(c.check)}</b><span>支票未到期</span></div></div>`;
   } else {
-    const label = STATUS === 'unpaid' ? '未收金額' : STATUS === 'check' ? '支票未到期金額' : STATUS === 'paid' ? '已收金額' : '總金額';
+    const label = STATUS === 'unpaid' ? '未收金額' : STATUS === 'check' ? '支票未到期金額' : STATUS === 'paid' ? (RG === 'm' ? '本月收款' : RG === 'lm' ? '上月收款' : RG === 'y' ? '今年收款' : '已收金額') : '總金額';
     const cls = STATUS === 'unpaid' ? 'no' : STATUS === 'check' ? 'warn' : '';
     h += `<div class="sum"><div><b>${r.count}</b><span>筆</span></div><div><b class="${cls}">${money(s.total)}</b><span>${label}</span></div>${STATUS === '' ? `<div><b class="no">${money(s.unpaid)}</b><span>其中未收</span></div>` : ''}</div>`;
   }
@@ -268,14 +277,28 @@ function card(x, today, showClient) {
   </div>`;
 }
 
+/* 時間快選：已收款看「收款日」（本月、上月、今年、全部）；其他看「出帳日期」 */
+const RANGES = {
+  pay: [['m', '本月'], ['lm', '上月'], ['y', '今年'], ['', '全部']],
+  bill: [['6m', '近半年'], ['y', '今年'], ['ly', '去年'], ['', '全部期間']]
+};
+let RG = '';
+function rangeMode() { return STATUS === 'paid' ? 'pay' : 'bill'; }
+function drawRanges() {
+  const mode = rangeMode();
+  $('#lb-from').textContent = mode === 'pay' ? '收款日 從' : '出帳日期 從';
+  $('#rg-chips').innerHTML = RANGES[mode].map(([k, t]) => `<button class="chip${k === RG ? ' on' : ''}" data-rg="${k}">${t}</button>`).join('');
+}
 function setRange(k) {
-  const now = new Date(), f = dt => dt.toLocaleDateString('sv-SE');
+  const now = new Date(), f = dt => dt.toLocaleDateString('sv-SE'), y = now.getFullYear(), m = now.getMonth();
   let a = '', b = '';
-  if (k === '6m') { const s = new Date(now); s.setMonth(s.getMonth() - 6); a = f(s); b = f(now); }
-  if (k === 'y') { a = now.getFullYear() + '-01-01'; b = now.getFullYear() + '-12-31'; }
-  if (k === 'ly') { a = (now.getFullYear() - 1) + '-01-01'; b = (now.getFullYear() - 1) + '-12-31'; }
-  $('#from').value = a; $('#to').value = b;
-  document.querySelectorAll('#rg-chips .chip').forEach(c => c.classList.toggle('on', c.dataset.rg === k));
+  if (k === '6m') { const s = new Date(now); s.setMonth(m - 6); a = f(s); b = f(now); }
+  if (k === 'y') { a = y + '-01-01'; b = y + '-12-31'; }
+  if (k === 'ly') { a = (y - 1) + '-01-01'; b = (y - 1) + '-12-31'; }
+  if (k === 'm') { a = f(new Date(y, m, 1)); b = f(new Date(y, m + 1, 0)); }
+  if (k === 'lm') { a = f(new Date(y, m - 1, 1)); b = f(new Date(y, m, 0)); }
+  RG = k; $('#from').value = a; $('#to').value = b;
+  drawRanges();
 }
 
 $('#loginBtn').onclick = async () => {
@@ -292,12 +315,14 @@ $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(run,
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(qt); $('#q').blur(); run(); } });
 $('#qClear').onclick = () => { $('#q').value = ''; run(); };
 document.querySelectorAll('#st-chips .chip').forEach(b => b.onclick = () => {
+  const before = rangeMode();
   STATUS = b.dataset.st;
   document.querySelectorAll('#st-chips .chip').forEach(c => c.classList.toggle('on', c === b));
+  if (rangeMode() !== before) setRange(''); else drawRanges();
   run();
 });
-document.querySelectorAll('#rg-chips .chip').forEach(b => b.onclick = () => { setRange(b.dataset.rg); run(); });
-['#from', '#to'].forEach(id => $(id).addEventListener('change', () => { document.querySelectorAll('#rg-chips .chip').forEach(c => c.classList.remove('on')); run(); }));
+$('#rg-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; setRange(b.dataset.rg); run(); });
+['#from', '#to'].forEach(id => $(id).addEventListener('change', () => { RG = null; drawRanges(); run(); }));
 $('#out').addEventListener('click', e => {
   const b = e.target.closest('.cl'); if (!b) return;
   $('#q').value = b.dataset.c; run(); window.scrollTo({ top: 0, behavior: 'smooth' });
