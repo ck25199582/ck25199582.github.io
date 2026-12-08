@@ -278,14 +278,15 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
     </div>
 
     <!-- 驗車時間表（照「驗車.xlsx」的排法） -->
-    <!-- 油料（機具人員登記系統的油料登記） -->
+    <!-- 油料（油資統計表的加油紀錄.xlsx） -->
     <div id="tab-fuel" class="tab hidden">
       <div class="card">
         <div class="grid">
           <div><label>開始日期</label><input type="date" id="o-from"></div>
           <div><label>結束日期</label><input type="date" id="o-to"></div>
-          <div><label>機具</label><select id="o-machine" aria-label="選擇機具"><option value="">全部</option></select></div>
-          <div><label>關鍵字</label><input id="o-q" placeholder="業主、地點、廠商、備註"></div>
+          <div><label>車號</label><select id="o-plate" aria-label="選擇車號"><option value="">全部</option></select></div>
+          <div><label>油品</label><select id="o-oil" aria-label="選擇油品"><option value="">全部</option></select></div>
+          <div><label>關鍵字</label><input id="o-q" placeholder="車號、油品、備註"></div>
         </div>
         <div class="quick" data-for="o">
           <button class="chip" data-range="month">本月</button>
@@ -293,8 +294,7 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
           <button class="chip" data-range="year">今年</button>
           <button class="chip" data-range="all">全部</button>
         </div>
-        <div class="row" style="margin-top:12px"><a class="btn sec" href="https://ck25199582.github.io/worktime/" style="text-decoration:none">去油單登記</a></div>
-        <p class="hint">資料來自機具人員登記系統的油料登記，登記完重新整理就查得到。</p>
+        <p class="hint">資料來自「油資統計表」資料夾的加油紀錄.xlsx，檔案更新後重新整理就查得到。</p>
       </div>
       <div id="o-out"></div>
     </div>
@@ -628,7 +628,7 @@ function switchTab(tab) {
   if (tab === 'fleet') runFleet();
   if (tab === 'insp') runInsp();
   if (tab === 'cust') runCust();
-  if (tab === 'fuel') { setRange('o', 'month'); runFuel(); }
+  if (tab === 'fuel') { setRange('o', 'year'); runFuel(); }
 }
 
 const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -862,52 +862,55 @@ const roc = d => { const [y, m, dd] = d.split('-'); return `${+y - 1911}/${m}/${
 const ls = { get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 // 對帳單抬頭：兩家公司一起顯示
 const CO = { name: '正國機械工程 / 正昌交通股份 有限公司', tax: '25199582 / 07096607', addr: '新竹市中華路一段78巷26號', tel: '03-5329988' };
-/* 油料：讀機具人員登記系統（同一組密碼）的油料紀錄，依機具分組 */
-const WORKTIME_API = 'https://script.google.com/macros/s/AKfycbx7bqLdNWOEu1boJ9u7asGqbbLoLaP3c1yXQRh5LeXt4TkAWyJh8koap2tpA-giCwA9/exec';
+/* 油料：讀「油資統計表」資料夾裡的「加油紀錄.xlsx」，依車號分組 */
+// 每筆：[日期, 車號, 油品, 數量(公升), 單價, 金額, 折讓, 備註]
 let FUEL = null;
 async function runFuel(force) {
   try {
     if (!FUEL || force) {
-      $('#o-out').innerHTML = '<p class="msg">讀取油料紀錄中…</p>';
-      const j = await (await fetch(WORKTIME_API, { method: 'POST', body: JSON.stringify({ password: PW, action: 'getAll' }) })).json();
-      if (!j.ok) throw new Error(j.error || '讀取失敗');
-      FUEL = (j.data.fuel || []).filter(r => r.date);
-      const sel = $('#o-machine'), cur = sel.value;
-      const ms = [...new Set(FUEL.map(r => r.machine).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
-      sel.innerHTML = '<option value="">全部</option>' + ms.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
-      sel.value = ms.includes(cur) ? cur : '';
+      $('#o-out').innerHTML = '<p class="msg">讀取加油紀錄中…</p>';
+      const d = await api('oil');
+      const alias = (META && META.alias) || {};
+      FUEL = (d.rows || []).filter(r => r[0]).map(r => ({ date: r[0], orig: String(r[1] || ''), plate: alias[r[1]] || String(r[1] || ''), oil: String(r[2] || ''), liters: Number(r[3]) || 0, price: Number(r[4]) || 0, amount: Number(r[5]) || 0, disc: Number(r[6]) || 0, note: String(r[7] || '') }));
+      const fill = (id, vals) => { const sel = $(id), cur = sel.value; sel.innerHTML = '<option value="">全部</option>' + vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join(''); sel.value = vals.includes(cur) ? cur : ''; };
+      const uniq = k => [...new Set(FUEL.map(r => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+      fill('#o-plate', uniq('plate')); fill('#o-oil', uniq('oil'));
     }
     drawFuel();
   } catch (e) { $('#o-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
 }
 function drawFuel() {
   if (!FUEL) return;
-  const from = $('#o-from').value, to = $('#o-to').value, m = $('#o-machine').value, q = $('#o-q').value.trim().toUpperCase();
-  const rows = FUEL.filter(r => (!from || r.date >= from) && (!to || r.date <= to) && (!m || r.machine === m) &&
-    (!q || [r.machine, r.client, r.site, r.person, r.vendor, r.note].join(' ').toUpperCase().includes(q)))
-    .sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-  if (!rows.length) return $('#o-out').innerHTML = '<p class="msg">找不到符合的油料紀錄</p>';
-  const L = rs => Math.round(rs.reduce((t, r) => t + (Number(r.liters) || 0), 0) * 100) / 100;
-  const A = rs => rs.reduce((t, r) => t + (Number(r.amount) || 0), 0);
+  const from = $('#o-from').value, to = $('#o-to').value, p = $('#o-plate').value, o = $('#o-oil').value, q = $('#o-q').value.trim().toUpperCase();
+  const rows = FUEL.filter(r => (!from || r.date >= from) && (!to || r.date <= to) && (!p || r.plate === p) && (!o || r.oil === o) &&
+    (!q || [r.plate, r.orig, r.oil, r.note].join(' ').toUpperCase().includes(q)))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  if (!rows.length) return $('#o-out').innerHTML = '<p class="msg">找不到符合的加油紀錄</p>';
+  const L = rs => Math.round(rs.reduce((t, r) => t + r.liters, 0) * 100) / 100;
+  const A = rs => Math.round(rs.reduce((t, r) => t + r.amount - r.disc, 0));
+  const stop = (META && META.stop) || {};
   const groups = [], gi = {};
-  rows.forEach(r => { const k = r.machine || '（未填機具）'; (gi[k] || (gi[k] = (groups.push({ k, rows: [] }), groups[groups.length - 1]))).rows.push(r); });
-  groups.sort((a, b) => L(b.rows) - L(a.rows));
+  rows.forEach(r => { const k = r.plate || '（未填車號）'; (gi[k] || (gi[k] = (groups.push({ k, rows: [] }), groups[groups.length - 1]))).rows.push(r); });
+  const CAT_ORDER = ['大車', '小車', '板架'];
+  const cat = g => (typeof VCAT !== 'undefined' && VCAT && VCAT[g.k]) || '';
+  const rank = g => (stop[g.k] ? 100 : 0) + (CAT_ORDER.includes(cat(g)) ? CAT_ORDER.indexOf(cat(g)) : 3);
+  groups.sort((a, b) => rank(a) - rank(b) || L(b.rows) - L(a.rows));
   const open = groups.length === 1;
-  $('#o-out').innerHTML = `<div class="sum"><div><b>${money(L(rows))}</b><span>公升（共 ${rows.length} 筆）</span></div><div><b>${money(A(rows))}</b><span>金額合計（元）</span></div></div>` +
+  $('#o-out').innerHTML = `<div class="sum"><div><b>${money(L(rows))}</b><span>公升（共 ${money(rows.length)} 筆）</span></div><div><b>${money(A(rows))}</b><span>元（扣折讓後）</span></div></div>` +
     groups.map(g => `
-    <details class="vg"${open ? ' open' : ''}>
-      <summary><span class="vh"><span class="vn">${esc(g.k)}</span>
+    <details class="vg${stop[g.k] ? ' off' : ''}"${open ? ' open' : ''}>
+      <summary><span class="vh"><span class="vn">${esc(g.k)}</span>${cat(g) ? `<span class="tag">${esc(cat(g))}</span>` : ''}
         <span class="vs">${g.rows.length} 筆・${money(L(g.rows))} 公升・最近 ${esc(g.rows[0].date)}</span></span><span class="amt">$${money(A(g.rows))}</span></summary>
       <div class="list">${g.rows.map(r => `
         <div class="item">
-          <div class="top"><span class="main" style="margin:0">${esc(r.date)}　${money(r.liters)} 公升</span><span class="amt">${r.amount ? '$' + money(r.amount) : ''}</span></div>
-          <div class="date">${[r.price && '單價 ' + money(r.price), r.vendor && esc(r.vendor), r.person && '加油：' + esc(r.person)].filter(Boolean).join('　')}</div>
-          ${r.client || r.site ? `<div class="sub">${esc([r.client, r.site].filter(Boolean).join('・'))}</div>` : ''}
+          <div class="top"><span class="main" style="margin:0">${esc(r.date)}　${money(r.liters)} 公升${r.orig && r.orig !== g.k ? ` <span class="tag">舊車號 ${esc(r.orig)}</span>` : ''}</span><span class="amt">${r.amount ? '$' + money(r.amount) : ''}</span></div>
+          <div class="date">${[r.oil && esc(r.oil), r.price && '單價 ' + money(r.price), r.disc && '折讓 ' + money(r.disc)].filter(Boolean).join('　')}</div>
           ${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}
         </div>`).join('')}</div>
     </details>`).join('');
 }
-$('#o-machine').onchange = drawFuel;
+$('#o-plate').onchange = drawFuel;
+$('#o-oil').onchange = drawFuel;
 $('#o-q').addEventListener('input', () => FUEL && drawFuel());
 
 /* 客戶名單：依標題對應欄位（編號、全名、統編、地址、電話） */
