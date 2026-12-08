@@ -35,6 +35,31 @@ select{height:42px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row.exp{margin:0 0 10px}
 .row.exp .btn{padding:7px 14px;font-size:14px}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.sheet.hidden{display:none}
+.sheet-in{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+@media(min-width:600px){.sheet{align-items:center}.sheet-in{border-radius:14px}}
+.sheet-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:17px}
+.sheet .x{border:0;background:none;font-size:20px;color:var(--muted);cursor:pointer;padding:4px 8px}
+.sheet .grid .full{grid-column:1/-1}
+.sheet .chk{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:15px}
+.sheet .chk input{width:auto}
+.sheet .co-box{margin:6px 0;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.sheet .co-box summary{cursor:pointer;color:var(--pri)}
+.sheet .co-box .grid{margin-top:8px}
+.sheet .small{font-size:12px;margin:8px 0}
+#st-info{font-size:14px;margin:0 0 10px}
+#stmtBox{position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#000;padding:28px 30px;font-size:13px;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+#stmtBox .co{text-align:center;font-size:22px;font-weight:700;margin-bottom:10px}
+#stmtBox .two{display:flex;justify-content:space-between;line-height:1.8}
+#stmtBox .title{text-align:center;font-size:20px;font-weight:700;border-top:2px solid #000;border-bottom:1px solid #000;margin:8px 0 6px;padding:4px 0;letter-spacing:6px}
+#stmtBox table{width:100%;border-collapse:collapse;margin-top:6px}
+#stmtBox th,#stmtBox td{border:1px solid #000;padding:5px 6px;text-align:left}
+#stmtBox th{text-align:center;background:#f2f2f2}
+#stmtBox td.c{text-align:center}
+#stmtBox td.n{text-align:right;white-space:nowrap}
+#stmtBox td.note{font-size:12px}
+#stmtBox tr.tot td{font-weight:600}
 #exportBox{position:fixed;left:-10000px;top:0;background:#fff;color:#111;padding:24px;width:max-content;min-width:600px;font-size:14px}
 #exportBox h2{margin:0 0 6px;font-size:20px}
 #exportBox .meta{margin:0 0 4px;color:#444;font-size:13px}
@@ -190,6 +215,32 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
 
 <datalist id="dl-clients"></datalist><datalist id="dl-plates"></datalist><datalist id="dl-drivers"></datalist>
 <datalist id="dl-vehicles"></datalist><datalist id="dl-shops"></datalist>
+<div id="stmt" class="sheet hidden">
+  <div class="sheet-in">
+    <div class="sheet-hd"><b>產生對帳單</b><button class="x" id="st-close" aria-label="關閉">✕</button></div>
+    <p class="muted" id="st-info"></p>
+    <div class="grid">
+      <div class="full"><label>客戶名稱</label><input id="st-name"></div>
+      <div class="full"><label>客戶地址</label><input id="st-addr" placeholder="可留空"></div>
+      <div><label>統一編號</label><input id="st-tax" inputmode="numeric" placeholder="可留空"></div>
+      <div><label>聯絡電話</label><input id="st-tel" inputmode="tel" placeholder="可留空"></div>
+      <div><label>對帳期間（起）</label><input type="date" id="st-from"></div>
+      <div><label>對帳期間（迄）</label><input type="date" id="st-to"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="st-vat" checked> 加 5% 營業稅</label>
+    <details class="co-box"><summary>開立公司資料</summary>
+      <div class="grid">
+        <div class="full"><label>公司名稱</label><input id="st-co-name"></div>
+        <div class="full"><label>公司地址</label><input id="st-co-addr"></div>
+        <div><label>統一編號</label><input id="st-co-tax"></div>
+        <div><label>TEL</label><input id="st-co-tel"></div>
+        <div><label>FAX</label><input id="st-co-fax"></div>
+      </div>
+    </details>
+    <p class="muted small">客戶與公司資料只會記在這支手機或這台電腦，下次自動帶入。</p>
+    <div class="row"><button class="btn" id="st-pdf">輸出 PDF</button><button class="btn sec" id="st-jpg">輸出 JPG</button></div>
+  </div>
+</div>
 <div id="loading"><div>讀取中…</div></div>
 
 <script>
@@ -409,7 +460,7 @@ async function runTrips() {
     });
     lastTrips = { f, d, same };
     $('#t-out').innerHTML = summary(d, '趟數') +
-      '<div class="row exp"><button class="btn sec" data-exp="pdf">輸出 PDF</button><button class="btn sec" data-exp="jpg">輸出 JPG</button></div>' +
+      '<div class="row exp"><button class="btn sec" data-exp="pdf">輸出 PDF</button><button class="btn sec" data-exp="jpg">輸出 JPG</button><button class="btn" data-exp="stmt">產生對帳單</button></div>' +
       (same.length ? `<p class="same">${same.join('　')}</p>` : '') +
       `<div class="tbl"><table>
       <thead><tr>${cols.map(c => `<th${c.cls === 'num' ? ' class="num"' : ''}>${c.h}</th>`).join('')}</tr></thead>
@@ -507,8 +558,6 @@ async function exportTrips(kind) {
   $('#loading').style.display = 'flex';
   let box;
   try {
-    await loadJs('vendor/html2canvas.min.js');
-    if (kind === 'pdf') await loadJs('vendor/jspdf.umd.min.js');
     const cond = [];
     cond.push(`日期：${f.from || '最早'} ～ ${f.to || '最新'}`);
     [['kind', '車種'], ['client', '客戶'], ['plate', '車號'], ['driver', '司機'], ['q', '關鍵字']].forEach(([k, h]) => { if (f[k]) cond.push(`${h}：${esc(f[k])}`); });
@@ -519,38 +568,107 @@ async function exportTrips(kind) {
       <p class="meta">共 ${money(d.count)} 趟　金額合計 ${money(d.total)} 元${d.capped ? `（列出最新 ${d.rows.length} 筆）` : ''}　匯出：${ymd(now)} ${now.toTimeString().slice(0, 5)}</p>
       ${same.length ? `<p class="meta">${same.join('　')}</p>` : ''}
       ${$('#t-out .tbl').innerHTML}`;
-    document.body.appendChild(box);
-    const w = box.offsetWidth, h = box.offsetHeight;
-    const scale = Math.max(0.6, Math.min(2, Math.sqrt(14e6 / (w * h))));
-    const canvas = await html2canvas(box, { scale, backgroundColor: '#ffffff', logging: false });
-    const name = `trips_${stamp}`; // 檔名用英數，各家瀏覽器下載都不會變亂碼
-    if (kind === 'jpg') {
-      const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
-      return await saveBlob(blob, name + '.jpg');
-    }
-    // PDF：A4，寬的表格用橫式；分頁切在列與列之間
-    const land = w > h * 0.9 || w > 900;
-    const pdf = new jspdf.jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
-    const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 24;
-    const k = (pw - m * 2) / canvas.width;             // 畫布像素 → PDF 點
-    const pageH = Math.floor((ph - m * 2) / k);          // 一頁可放的畫布高度
-    const top = box.getBoundingClientRect().top;
-    const cuts = [...box.querySelectorAll('tr')].map(tr => Math.round((tr.getBoundingClientRect().bottom - top) * scale));
-    let y = 0, first = true;
-    while (y < canvas.height - 1) {
-      let end = Math.min(canvas.height, y + pageH);
-      if (end < canvas.height) { const c = cuts.filter(v => v > y + 40 && v <= end).pop(); if (c) end = c; }
-      const part = document.createElement('canvas'); part.width = canvas.width; part.height = end - y;
-      part.getContext('2d').drawImage(canvas, 0, y, canvas.width, end - y, 0, 0, canvas.width, end - y);
-      if (!first) pdf.addPage();
-      pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, canvas.width * k, (end - y) * k);
-      first = false; y = end;
-    }
-    await saveBlob(pdf.output('blob'), name + '.pdf');
+    await renderToFile(box, kind, `trips_${stamp}`); // 檔名用英數，各家瀏覽器下載都不會變亂碼
   } catch (e) { alert('輸出失敗：' + e.message); }
   finally { if (box) box.remove(); $('#loading').style.display = 'none'; }
 }
-$('#t-out').addEventListener('click', e => { const b = e.target.closest('[data-exp]'); if (b) exportTrips(b.dataset.exp); });
+
+// 把一個排好版的區塊轉成 JPG 或 A4 PDF（分頁切在列與列之間）
+async function renderToFile(box, kind, name, portrait) {
+  await loadJs('vendor/html2canvas.min.js');
+  if (kind === 'pdf') await loadJs('vendor/jspdf.umd.min.js');
+  document.body.appendChild(box);
+  const w = box.offsetWidth, h = box.offsetHeight;
+  const scale = Math.max(0.6, Math.min(2, Math.sqrt(14e6 / (w * h))));
+  const canvas = await html2canvas(box, { scale, backgroundColor: '#ffffff', logging: false });
+  if (kind === 'jpg') {
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
+    return await saveBlob(blob, name + '.jpg');
+  }
+  const land = !portrait && (w > h * 0.9 || w > 900);
+  const pdf = new jspdf.jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
+  const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 24;
+  const k = (pw - m * 2) / canvas.width;             // 畫布像素 → PDF 點
+  const pageH = Math.floor((ph - m * 2) / k);          // 一頁可放的畫布高度
+  const top = box.getBoundingClientRect().top;
+  const cuts = [...box.querySelectorAll('tr, .keep')].map(tr => Math.round((tr.getBoundingClientRect().bottom - top) * scale));
+  let y = 0, first = true;
+  while (y < canvas.height - 1) {
+    let end = Math.min(canvas.height, y + pageH);
+    if (end < canvas.height) { const c = cuts.filter(v => v > y + 40 && v <= end).pop(); if (c) end = c; }
+    const part = document.createElement('canvas'); part.width = canvas.width; part.height = end - y;
+    part.getContext('2d').drawImage(canvas, 0, y, canvas.width, end - y, 0, 0, canvas.width, end - y);
+    if (!first) pdf.addPage();
+    pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, canvas.width * k, (end - y) * k);
+    first = false; y = end;
+  }
+  await saveBlob(pdf.output('blob'), name + '.pdf');
+}
+
+/* 一鍵對帳單：照「正國對帳範本」的格式，用目前查到的車趟產生 */
+const roc = d => { const [y, m, dd] = d.split('-'); return `${+y - 1911}/${m}/${dd}`; };
+const ls = { get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const CO_DEFAULT = { name: '正國交通股份有限公司', addr: '', tax: '', tel: '', fax: '' };
+function openStmt() {
+  if (!lastTrips) return;
+  const { f, d } = lastTrips;
+  const clients = [...new Set(d.rows.map(r => r[2]).filter(Boolean))];
+  if (clients.length !== 1) return alert(clients.length ? `目前結果有 ${clients.length} 個客戶，請先在「客戶」選一個再產生對帳單。` : '沒有客戶資料');
+  const c = clients[0];
+  const co = Object.assign({}, CO_DEFAULT, ls.get('ds_co') || {});
+  const cu = ls.get('ds_cu_' + c) || {};
+  const dates = d.rows.map(r => r[0]).sort();
+  $('#st-co-name').value = co.name; $('#st-co-addr').value = co.addr; $('#st-co-tax').value = co.tax; $('#st-co-tel').value = co.tel; $('#st-co-fax').value = co.fax;
+  $('#st-name').value = cu.name || c; $('#st-addr').value = cu.addr || ''; $('#st-tax').value = cu.tax || ''; $('#st-tel').value = cu.tel || '';
+  $('#st-from').value = f.from || dates[0]; $('#st-to').value = f.to || dates[dates.length - 1];
+  $('#st-vat').checked = cu.vat !== false;
+  $('#st-info').textContent = `${c}：共 ${d.count} 趟，金額 ${money(d.total)} 元` + (d.capped ? `。注意：只抓到最新 ${d.rows.length} 筆，請把日期範圍縮小再產生。` : '');
+  $('#st-info').classList.toggle('err', !!d.capped);
+  $('#stmt').classList.remove('hidden');
+}
+function stmtBox() {
+  const { d } = lastTrips;
+  const v = id => $('#' + id).value.trim();
+  const co = { name: v('st-co-name'), addr: v('st-co-addr'), tax: v('st-co-tax'), tel: v('st-co-tel'), fax: v('st-co-fax') };
+  const c = d.rows[0][2];
+  const cu = { name: v('st-name'), addr: v('st-addr'), tax: v('st-tax'), tel: v('st-tel'), vat: $('#st-vat').checked };
+  ls.set('ds_co', co); ls.set('ds_cu_' + c, cu);   // 只存在這支手機／電腦，下次自動帶入
+  const from = v('st-from'), to = v('st-to');
+  const rows = d.rows.filter(r => (!from || r[0] >= from) && (!to || r[0] <= to)).sort((a, b) => (a[0] + a[6]).localeCompare(b[0] + b[6]));
+  const sum = rows.reduce((t, r) => t + (Number(r[10]) || 0), 0);
+  const tax = cu.vat ? Math.round(sum * 0.05) : 0;
+  const box = document.createElement('div'); box.id = 'stmtBox';
+  box.innerHTML = `
+    <div class="keep">
+      <div class="co">${esc(co.name)}</div>
+      <div class="two"><span>${co.addr ? '公司地址：' + esc(co.addr) : ''}</span><span>${co.tel ? 'TEL：' + esc(co.tel) : ''}</span></div>
+      <div class="two"><span>${co.tax ? '統一編號：' + esc(co.tax) : ''}</span><span>${co.fax ? 'FAX：' + esc(co.fax) : ''}</span></div>
+      <div class="title">對帳單</div>
+      <div class="two"><span>客戶名稱：${esc(cu.name)}</span><span></span></div>
+      <div class="two"><span>客戶地址：${esc(cu.addr)}</span><span></span></div>
+      <div class="two"><span>統一編號：${esc(cu.tax)}</span><span>對帳期間：${from ? roc(from) : ''} ～ ${to ? roc(to) : ''}</span></div>
+      <div class="two"><span>聯絡電話：${esc(cu.tel)}</span><span>列帳日期：${roc(ymd(new Date()))}</span></div>
+    </div>
+    <table><thead><tr><th>序號</th><th>日期</th><th>機械名稱</th><th>起點</th><th>訖點</th><th>數量</th><th>單價</th><th>總計</th><th>備註</th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td class="c">${roc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td><td class="c">1</td><td class="n">${money(r[10])}</td><td class="n">${money(r[10])}</td><td class="note">${esc(r[11])}</td></tr>`).join('')}
+    <tr class="tot"><td colspan="7" class="c">金額</td><td class="n">${money(sum)}</td><td></td></tr>
+    ${cu.vat ? `<tr class="tot"><td colspan="7" class="c">營業稅率5%</td><td class="n">${money(tax)}</td><td></td></tr>` : ''}
+    <tr class="tot"><td colspan="7" class="c">總金額</td><td class="n"><b>${money(sum + tax)}</b></td><td></td></tr></tbody></table>`;
+  return { box, name: `statement_${ymd(new Date()).replace(/-/g, '')}` };
+}
+async function exportStmt(kind) {
+  let box;
+  $('#loading').style.display = 'flex';
+  try { const s = stmtBox(); box = s.box; await renderToFile(box, kind, s.name, true); }
+  catch (e) { alert('輸出失敗：' + e.message); }
+  finally { if (box) box.remove(); $('#loading').style.display = 'none'; }
+}
+$('#st-close').onclick = () => $('#stmt').classList.add('hidden');
+$('#stmt').addEventListener('click', e => { if (e.target.id === 'stmt') $('#stmt').classList.add('hidden'); });
+$('#st-pdf').onclick = () => exportStmt('pdf');
+$('#st-jpg').onclick = () => exportStmt('jpg');
+
+$('#t-out').addEventListener('click', e => { const b = e.target.closest('[data-exp]'); if (!b) return; b.dataset.exp === 'stmt' ? openStmt() : exportTrips(b.dataset.exp); });
 
 // 點一下該趟變色（再點取消），左右滑動時不會看錯行
 document.getElementById('t-out').addEventListener('click', e => {
