@@ -33,6 +33,17 @@ select{height:42px}
 .btn{padding:10px 18px;border-radius:7px;border:1px solid var(--pri);background:var(--pri);color:#fff;font-size:15px;cursor:pointer;font-family:inherit}
 .btn.sec{background:#fff;color:var(--pri)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.exp{margin:0 0 10px}
+.row.exp .btn{padding:7px 14px;font-size:14px}
+#exportBox{position:fixed;left:-10000px;top:0;background:#fff;color:#111;padding:24px;width:max-content;min-width:600px;font-size:14px}
+#exportBox h2{margin:0 0 6px;font-size:20px}
+#exportBox .meta{margin:0 0 4px;color:#444;font-size:13px}
+#exportBox table{border-collapse:collapse;margin-top:10px}
+#exportBox th,#exportBox td{border:1px solid #d1d5db;padding:6px 9px;white-space:nowrap;text-align:left;position:static;background:#fff}
+#exportBox th{background:#f3f4f6}
+#exportBox td.num,#exportBox th.num{text-align:right}
+#exportBox td.wrap{white-space:normal;max-width:240px}
+#exportBox tr.on td{background:#fff3bf}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .chip{border:1px solid #cfd3d8;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:var(--text);cursor:pointer;font-family:inherit}
 .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
@@ -396,7 +407,9 @@ async function runTrips() {
       if (v0) same.push(`${c.h}：${esc(v0)}`);
       return false;
     });
+    lastTrips = { f, d, same };
     $('#t-out').innerHTML = summary(d, '趟數') +
+      '<div class="row exp"><button class="btn sec" data-exp="pdf">輸出 PDF</button><button class="btn sec" data-exp="jpg">輸出 JPG</button></div>' +
       (same.length ? `<p class="same">${same.join('　')}</p>` : '') +
       `<div class="tbl"><table>
       <thead><tr>${cols.map(c => `<th${c.cls === 'num' ? ' class="num"' : ''}>${c.h}</th>`).join('')}</tr></thead>
@@ -477,6 +490,68 @@ window.AutoUpdate.refresh = () => {
   if (!PW || !META) return location.reload();
   return (location.hash || '#trips').slice(1) === 'maint' ? runMaint() : runTrips();
 };
+/* 車趟結果輸出成 PDF 或 JPG（手機會跳出分享，可存到檔案或照片；電腦直接下載） */
+let lastTrips = null;
+const loadJs = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('載入失敗，請檢查網路')); document.head.appendChild(s); });
+async function saveBlob(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: "車趟查詢" }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function exportTrips(kind) {
+  if (!lastTrips) return;
+  const { f, d, same } = lastTrips;
+  $('#loading').style.display = 'flex';
+  let box;
+  try {
+    await loadJs('vendor/html2canvas.min.js');
+    if (kind === 'pdf') await loadJs('vendor/jspdf.umd.min.js');
+    const cond = [];
+    cond.push(`日期：${f.from || '最早'} ～ ${f.to || '最新'}`);
+    [['kind', '車種'], ['client', '客戶'], ['plate', '車號'], ['driver', '司機'], ['q', '關鍵字']].forEach(([k, h]) => { if (f[k]) cond.push(`${h}：${esc(f[k])}`); });
+    const now = new Date(), stamp = ymd(now).replace(/-/g, '');
+    box = document.createElement('div'); box.id = 'exportBox';
+    box.innerHTML = `<h2>正國機械　車趟查詢</h2>
+      <p class="meta">${cond.join('　')}</p>
+      <p class="meta">共 ${money(d.count)} 趟　金額合計 ${money(d.total)} 元${d.capped ? `（列出最新 ${d.rows.length} 筆）` : ''}　匯出：${ymd(now)} ${now.toTimeString().slice(0, 5)}</p>
+      ${same.length ? `<p class="meta">${same.join('　')}</p>` : ''}
+      ${$('#t-out .tbl').innerHTML}`;
+    document.body.appendChild(box);
+    const w = box.offsetWidth, h = box.offsetHeight;
+    const scale = Math.max(0.6, Math.min(2, Math.sqrt(14e6 / (w * h))));
+    const canvas = await html2canvas(box, { scale, backgroundColor: '#ffffff', logging: false });
+    const name = `trips_${stamp}`; // 檔名用英數，各家瀏覽器下載都不會變亂碼
+    if (kind === 'jpg') {
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
+      return await saveBlob(blob, name + '.jpg');
+    }
+    // PDF：A4，寬的表格用橫式；分頁切在列與列之間
+    const land = w > h * 0.9 || w > 900;
+    const pdf = new jspdf.jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
+    const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 24;
+    const k = (pw - m * 2) / canvas.width;             // 畫布像素 → PDF 點
+    const pageH = Math.floor((ph - m * 2) / k);          // 一頁可放的畫布高度
+    const top = box.getBoundingClientRect().top;
+    const cuts = [...box.querySelectorAll('tr')].map(tr => Math.round((tr.getBoundingClientRect().bottom - top) * scale));
+    let y = 0, first = true;
+    while (y < canvas.height - 1) {
+      let end = Math.min(canvas.height, y + pageH);
+      if (end < canvas.height) { const c = cuts.filter(v => v > y + 40 && v <= end).pop(); if (c) end = c; }
+      const part = document.createElement('canvas'); part.width = canvas.width; part.height = end - y;
+      part.getContext('2d').drawImage(canvas, 0, y, canvas.width, end - y, 0, 0, canvas.width, end - y);
+      if (!first) pdf.addPage();
+      pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, canvas.width * k, (end - y) * k);
+      first = false; y = end;
+    }
+    await saveBlob(pdf.output('blob'), name + '.pdf');
+  } catch (e) { alert('輸出失敗：' + e.message); }
+  finally { if (box) box.remove(); $('#loading').style.display = 'none'; }
+}
+$('#t-out').addEventListener('click', e => { const b = e.target.closest('[data-exp]'); if (b) exportTrips(b.dataset.exp); });
+
 // 點一下該趟變色（再點取消），左右滑動時不會看錯行
 document.getElementById('t-out').addEventListener('click', e => {
   const tr = e.target.closest('.tbl tbody tr');
