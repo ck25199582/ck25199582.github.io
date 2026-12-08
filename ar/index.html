@@ -93,6 +93,8 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .ck .bl div:last-child{border-bottom:0}
 .ck .bl i{font-style:normal;color:var(--muted);font-size:13px;margin-left:6px}
 .ck .bl .nt{display:block;color:var(--muted);font-size:13px}
+.sorts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-4px 2px 10px;font-size:13px;color:var(--muted)}
+.sorts .chip{padding:4px 10px;font-size:13px}
 .msg{text-align:center;color:var(--muted);padding:24px 8px;font-size:15px}
 .err{color:var(--danger)}
 .muted{color:var(--muted)}
@@ -273,12 +275,22 @@ function byCode(a, b) {
   return x[0] - y[0] || x[1].localeCompare(y[1], 'zh-Hant') || x[2] - y[2] || a.client.localeCompare(b.client, 'zh-Hant');
 }
 
+/* 未收款客戶排序：編號／總金額（大到小）／最早出帳日期（舊到新），記住上次的選擇 */
+const OV_SORTS = [['code', '客戶編號'], ['amt', '總金額'], ['old', '最早出帳日期']];
+let OV_SORT = localStorage.getItem('ar_ov_sort') || 'code';
+if (!OV_SORTS.some(s => s[0] === OV_SORT)) OV_SORT = 'code';
+function ovSort(a, b) {
+  if (OV_SORT === 'amt') return b.unpaid - a.unpaid || byCode(a, b);
+  if (OV_SORT === 'old') return (a.oldest || '9') < (b.oldest || '9') ? -1 : (a.oldest || '9') > (b.oldest || '9') ? 1 : byCode(a, b);
+  return byCode(a, b);
+}
 function renderOverview() {
   const check = STATUS === 'check';
-  const list = OV.clients.filter(c => check ? c.checkN : c.unpaidN).sort(byCode);
+  const list = OV.clients.filter(c => check ? c.checkN : c.unpaidN).sort(ovSort);
   const tot = list.reduce((s, c) => s + (check ? c.check : c.unpaid), 0), n = list.reduce((s, c) => s + (check ? c.checkN : c.unpaidN), 0);
   let h = `<div class="sum"><div><b>${list.length}</b><span>家客戶</span></div><div><b>${n}</b><span>筆</span></div><div><b class="${check ? 'warn' : 'no'}">${money(tot)}</b><span>${check ? '支票未到期金額' : '未收金額'}</span></div></div>`;
-  h += `<div class="hd"><b>${check ? '有支票還沒到期的客戶' : '還有帳沒收的客戶'}</b><span>依編號排，點客戶看明細</span></div>`;
+  h += `<div class="hd"><b>${check ? '有支票還沒到期的客戶' : '還有帳沒收的客戶'}</b><span>點客戶看明細</span></div>`;
+  h += `<div class="sorts">排序：${OV_SORTS.map(([k, t]) => `<button class="chip${k === OV_SORT ? ' on' : ''}" data-sort="${k}">${t}</button>`).join('')}</div>`;
   if (!list.length) h += `<p class="msg">${check ? '目前沒有未到期的支票' : '目前每一筆都已收款'}</p>`;
   h += '<div class="list">' + list.map(c => `<button class="cl" data-c="${esc(c.client)}"><div class="nm">${c.code ? `<small class="cd">${esc(c.code)}</small>` : ''}<b>${esc(c.client)}</b>
     <span>${check ? `${c.checkN} 張支票未到期` : `${c.unpaidN} 筆未收，最早 ${d(c.oldest)} 出帳`}</span></div>
@@ -421,6 +433,8 @@ document.querySelectorAll('#st-chips .chip').forEach(b => b.onclick = () => {
 $('#rg-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; setRange(b.dataset.rg); run(); });
 ['#from', '#to'].forEach(id => $(id).addEventListener('change', () => { RG = null; drawRanges(); run(); }));
 $('#out').addEventListener('click', e => {
+  const so = e.target.closest('[data-sort]');
+  if (so) { OV_SORT = so.dataset.sort; localStorage.setItem('ar_ov_sort', OV_SORT); renderOverview(); return; }
   const b = e.target.closest('.cl'); if (!b) return;
   $('#q').value = b.dataset.c; run(); window.scrollTo({ top: 0, behavior: 'smooth' });
 });
