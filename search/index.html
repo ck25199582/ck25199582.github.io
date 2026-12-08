@@ -87,6 +87,15 @@ select{height:42px}
 .pill{display:inline-block;font-size:12px;padding:1px 7px;border-radius:4px;background:var(--pri-soft);color:var(--pri);margin-right:4px}
 .muted{color:var(--muted)}
 .nw{white-space:nowrap}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;font-weight:600}
+.badge.now{background:#fdecc8;color:#9a3412}
+.badge.soon{background:#fef9c3;color:#854d0e}
+.item.insp.insp-now{border-color:#f59e0b;box-shadow:inset 4px 0 0 #f59e0b}
+.item.insp.insp-soon{box-shadow:inset 4px 0 0 #facc15}
+.sub.insp-now{color:#9a3412}
+.sub.insp-soon{color:#854d0e}
+.tog.ed{color:var(--pri)}
+#inspEdit .grid .full{grid-column:1/-1}
 .hint{font-size:13px;color:var(--muted);margin:10px 0 0}
 .fl .item{display:flex;align-items:center;gap:10px}
 .fl .item .info{flex:1;min-width:0}
@@ -115,7 +124,7 @@ select{height:42px}
 table.bill{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
 table.bill td{padding:5px 0;border-top:1px dashed var(--line);vertical-align:top}
 table.bill td+td{padding-left:8px;white-space:nowrap}
-#m-cat,#t-kind{-webkit-appearance:none;appearance:none;height:auto;padding-right:44px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center}
+#m-cat,#t-kind,#ie-cat{-webkit-appearance:none;appearance:none;height:auto;padding-right:44px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center}
 .combo{position:relative}
 .combo input{padding-right:44px}
 .combo::after{content:'';position:absolute;right:15px;top:16px;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);pointer-events:none}
@@ -205,8 +214,9 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
           <button class="chip on" data-f="on">使用中</button>
           <button class="chip" data-f="stop">停駛</button>
           <button class="chip" data-f="dai">代叫</button>
+          <button class="chip" data-f="insp">驗車</button>
         </div>
-        <p class="hint">使用中、停駛只列大車；代叫是外叫的車行與司機（近三年）。停駛的車在車號、車輛選單會排到最下面，舊紀錄一樣查得到；換過車號的車，查新車號也會找到舊車號的紀錄。</p>
+        <p class="hint">使用中、停駛只列大車；代叫是外叫的車行與司機（近三年）；驗車列出每台車下次驗車日，可驗期間是前後一個月。停駛的車在車號、車輛選單會排到最下面，舊紀錄一樣查得到；換過車號的車，查新車號也會找到舊車號的紀錄。</p>
       </div>
       <div id="f-out"></div>
     </div>
@@ -217,6 +227,20 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
 
 <datalist id="dl-clients"></datalist><datalist id="dl-plates"></datalist><datalist id="dl-drivers"></datalist>
 <datalist id="dl-vehicles"></datalist><datalist id="dl-shops"></datalist>
+<div id="inspEdit" class="sheet hidden">
+  <div class="sheet-in">
+    <div class="sheet-hd"><b>驗車資料</b><button class="x" id="ie-close" aria-label="關閉">✕</button></div>
+    <div class="grid">
+      <div><label>車號</label><input id="ie-v" autocomplete="off"></div>
+      <div><label>類別</label><select id="ie-cat"><option>大車</option><option>小車</option><option>板架</option><option>怪手</option></select></div>
+      <div class="full"><label>每年驗車日（月/日）</label><input id="ie-dates" placeholder="例如 3/8、9/8"></div>
+      <div class="full"><label>上次環保檢驗</label><input type="date" id="ie-env"></div>
+      <div class="full"><label>備註</label><input id="ie-note" placeholder="可留空"></div>
+    </div>
+    <p class="muted small">可驗期間是驗車日前後一個月。半年驗一次的車填兩個日子。</p>
+    <div class="row"><button class="btn" id="ie-save">儲存</button><button class="btn sec" id="ie-del">移除這台</button></div>
+  </div>
+</div>
 <div id="stmt" class="sheet hidden">
   <div class="sheet-in">
     <div class="sheet-hd"><b>產生對帳單</b><button class="x" id="st-close" aria-label="關閉">✕</button></div>
@@ -354,11 +378,83 @@ async function runFleet(quiet) {
     drawFleet();
   } catch (e) { $('#f-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
 }
+/* 驗車：每年固定日子（MM-DD），可驗期間是前後一個月 */
+const addMonths = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth() + n, d.getDate()); if (x.getDate() !== d.getDate()) x.setDate(0); return x; };
+const today0 = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
+const md = d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+const dayDiff = (a, b) => Math.round((a - b) / 864e5);
+function nextInspect(dates) {
+  const t = today0(); let best = null;
+  (dates || []).forEach(mmdd => {
+    const [m, d] = mmdd.split('-').map(Number);
+    for (const y of [t.getFullYear() - 1, t.getFullYear(), t.getFullYear() + 1]) {
+      const due = new Date(y, m - 1, d), end = addMonths(due, 1);
+      if (end >= t && (!best || due < best.due)) best = { due, start: addMonths(due, -1), end };
+    }
+  });
+  if (!best) return null;
+  best.days = dayDiff(best.due, t);
+  best.state = t >= best.start ? 'now' : dayDiff(best.start, t) <= 30 ? 'soon' : '';
+  return best;
+}
+function inspectLine(v) {
+  const i = (FLEET.inspect || {})[v]; if (!i) return '';
+  const n = nextInspect(i.dates); if (!n) return '';
+  return `<div class="sub insp-${n.state || 'ok'}">下次驗車 ${ymd(n.due).replace(/-/g, '/')}（${n.days >= 0 ? '還有 ' + n.days + ' 天' : '已過 ' + (-n.days) + ' 天'}）${n.state === 'now' ? '　<b>可驗車</b>' : ''}</div>`;
+}
+function drawInspect(q) {
+  const m = FLEET.inspect || {};
+  let names = Object.keys(m);
+  if (q) names = names.filter(n => n.toUpperCase().includes(q));
+  const rows = names.map(n => ({ n, i: m[n], x: nextInspect(m[n].dates) })).sort((a, b) => (a.x ? a.x.due : 9e15) - (b.x ? b.x.due : 9e15));
+  const t = today0();
+  $('#f-out').innerHTML = (rows.length ? '<div class="list fl">' + rows.map(({ n, i, x }) => {
+    const envNext = i.env ? addMonths(new Date(i.env + 'T00:00'), 12) : null;
+    const envDays = envNext ? dayDiff(envNext, t) : null;
+    return `<div class="item insp ${x ? 'insp-' + (x.state || 'ok') : ''}">
+      <div class="info">
+        <div class="main">${esc(n)}${i.cat ? `<span class="tag">${esc(i.cat)}</span>` : ''}${FLEET.stop[n] ? '<span class="tag">停駛</span>' : ''}</div>
+        ${x ? `<div class="sub"><b>下次驗車 ${ymd(x.due).replace(/-/g, '/')}</b>　${x.state === 'now' ? '<span class="badge now">可驗車</span>' : x.state === 'soon' ? '<span class="badge soon">快到了</span>' : ''}</div>
+        <div class="sub muted"><span class="nw">可驗期間 ${md(x.start)}～${md(x.end)}</span>　<span class="nw">${x.days >= 0 ? '還有 ' + x.days + ' 天' : '已過 ' + (-x.days) + ' 天'}</span></div>` : '<div class="sub muted">還沒填驗車日期</div>'}
+        <div class="sub muted"><span class="nw">每年：${(i.dates || []).map(d => d.replace('-', '/')).join('、') || '—'}</span>${i.env ? `　<span class="nw">環保檢驗 上次 ${i.env.replace(/-/g, '/')}，下次約 ${ymd(envNext).replace(/-/g, '/')}${envDays <= 30 ? `（${envDays >= 0 ? '還有 ' + envDays + ' 天' : '已過 ' + (-envDays) + ' 天'}）` : ''}</span>` : ''}</div>
+        ${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}
+      </div>
+      <button class="tog ed" data-edit="${esc(n)}">修改</button>
+    </div>`;
+  }).join('') + '</div>' : `<p class="msg">${q ? '找不到符合的車輛' : '還沒有驗車資料'}</p>`) +
+  '<div class="row" style="margin-top:12px"><button class="btn sec" data-edit="">＋ 新增車輛</button></div>';
+}
+function openInspEdit(n) {
+  const i = (FLEET.inspect || {})[n] || {};
+  $('#ie-v').value = n; $('#ie-v').readOnly = !!n;
+  $('#ie-cat').value = i.cat || '大車';
+  $('#ie-dates').value = (i.dates || []).map(d => d.replace('-', '/')).join('、');
+  $('#ie-env').value = i.env || ''; $('#ie-note').value = i.note || '';
+  $('#ie-del').classList.toggle('hidden', !n);
+  $('#inspEdit').classList.remove('hidden');
+}
+async function saveInsp(del) {
+  const v = $('#ie-v').value.trim().toUpperCase();
+  if (!v) return alert('請填車號');
+  const dates = $('#ie-dates').value.split(/[、,，\s]+/).filter(Boolean).map(x => { const m = x.match(/^(\d{1,2})[\/\-.](\d{1,2})$/); return m ? `${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : null; });
+  if (!del && dates.some(d => !d)) return alert('驗車日期請用「月/日」，多個用頓號分開，例如 3/8、9/8');
+  if (del && !confirm(`把 ${v} 從驗車清單移除？`)) return;
+  try {
+    FLEET = await api('setInspect', { vehicle: v, data: del ? null : { cat: $('#ie-cat').value, dates, env: $('#ie-env').value, note: $('#ie-note').value.trim() } });
+    $('#inspEdit').classList.add('hidden'); drawFleet();
+  } catch (e) { alert(e.message); }
+}
+$('#ie-save').onclick = () => saveInsp(false);
+$('#ie-del').onclick = () => saveInsp(true);
+$('#ie-close').onclick = () => $('#inspEdit').classList.add('hidden');
+
 function drawFleet() {
   const stop = FLEET.stop || {};
   const q = $('#f-q').value.trim().toUpperCase();
   const last = v => (v.lastTrip > v.lastMaint ? v.lastTrip : v.lastMaint) || '';
   const isDai = v => v.type === '代叫';
+  const nInsp = Object.keys(FLEET.inspect || {}).length;
+  if (fMode === 'insp') { $('#f-chips').querySelector('[data-f=insp]').textContent = `驗車 ${nInsp}`; return drawInspect(q); }
   let list = (FLEET.list || []).filter(v => fMode === 'dai' ? isDai(v) : !isDai(v) && (fMode === 'stop') === !!stop[v.vehicle]);
   if (q) list = list.filter(v => [v.vehicle, ...(v.old || [])].join(' ').toUpperCase().includes(q));
   list.sort((a, b) => (!!stop[a.vehicle] - !!stop[b.vehicle]) || (last(a) < last(b) ? 1 : last(a) > last(b) ? -1 : 0));
@@ -367,6 +463,7 @@ function drawFleet() {
   $('#f-chips').querySelector('[data-f=on]').textContent = `使用中 ${nOn}`;
   $('#f-chips').querySelector('[data-f=stop]').textContent = `停駛 ${nOff}`;
   $('#f-chips').querySelector('[data-f=dai]').textContent = `代叫 ${nDai}`;
+  $('#f-chips').querySelector('[data-f=insp]').textContent = `驗車 ${nInsp}`;
   if (!list.length) return $('#f-out').innerHTML = `<p class="msg">${q ? '找不到符合的車輛' : fMode === 'stop' ? '目前沒有停駛的車' : fMode === 'dai' ? '近三年沒有代叫紀錄' : '找不到符合的車輛'}</p>`;
   $('#f-out').innerHTML = '<div class="list fl">' + list.map(v => {
     const s = !isDai(v) && stop[v.vehicle];
@@ -374,6 +471,7 @@ function drawFleet() {
       <div class="info">
         <div class="main">${esc(v.vehicle)}${(v.old || []).length ? `<span class="tag">原車號 ${esc(v.old.join('、'))}</span>` : ''}</div>
         <div class="sub">${isDai(v) ? `<span class="nw">近三年 ${v.trips} 趟</span>　` : ''}<span class="nw">最後出車 ${v.lastTrip ? esc(v.lastTrip) : '—'}</span>${isDai(v) ? '' : `　<span class="nw">最後維修 ${v.lastMaint ? esc(v.lastMaint) : '—'}</span>`}</div>
+        ${isDai(v) || s ? '' : inspectLine(v.vehicle)}
       </div>
       ${isDai(v) ? '' : `<button class="tog${s ? ' stop' : ''}" data-v="${esc(v.vehicle)}">${s ? '恢復使用' : '設為停駛'}</button>`}
     </div>`;
@@ -385,6 +483,7 @@ $('#f-chips').addEventListener('click', e => {
   fMode = c.dataset.f; $('#f-chips').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c)); drawFleet();
 });
 $('#f-out').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-edit]'); if (ed) return openInspEdit(ed.dataset.edit);
   const b = e.target.closest('.tog'); if (!b) return;
   const v = b.dataset.v, toStop = !FLEET.stop[v];
   if (toStop && !confirm(`把 ${v} 標記為停駛？`)) return;
