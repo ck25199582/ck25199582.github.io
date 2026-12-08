@@ -182,7 +182,7 @@ function fillClients() {
 function setUpdated(u) {
   lastUpdated = u || lastUpdated;
   const t = lastUpdated ? new Date(lastUpdated).toLocaleString('zh-TW', { hour12: false }) : '—';
-  $('#updated').innerHTML = `資料來源：雲端硬碟「出帳對帳表.xlsx」的「出帳對帳」工作表。<br>電腦上存檔、Google 雲端硬碟同步後，查詢時會自動讀到新的。最近讀取：${t}`;
+  $('#updated').innerHTML = `資料來源：雲端硬碟「出帳對帳表.xlsx」的「出帳對帳」工作表。<br>電腦上存檔、雲端硬碟同步後，5 分鐘內會自動讀到新的（急的話按右上角更新按鈕）。最近讀取：${t}`;
 }
 
 /* 找客戶：完全符合名稱或編號就只查那一家 */
@@ -306,7 +306,10 @@ $('#out').addEventListener('click', e => {
 // 畫面開著時：資料有更新就自動重新整理
 async function refresh(quiet) {
   if (!PW || !OV) return;
-  const o = await api('arOverview', {}, quiet);
+  // 按更新按鈕：立刻檢查 Excel 有沒有存新的（有的話要讀約半分鐘）；自動更新只拿目前讀好的資料
+  if (!quiet) $('#loading div').textContent = '檢查出帳對帳表有沒有更新…';
+  let o;
+  try { o = await api('arOverview', quiet ? {} : { check: true }, quiet); } finally { $('#loading div').textContent = '讀取中…'; }
   const changed = o.updated !== lastUpdated;
   OV = o; fillClients();
   if (changed || !quiet) { const q = $('#q').value.trim(); if (!q && (STATUS === 'unpaid' || STATUS === 'check')) renderOverview(); else await runQuery(quiet); }
