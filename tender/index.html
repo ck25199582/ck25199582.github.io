@@ -824,6 +824,8 @@ function viewLog(tid, did, date, kind) {
     // 完工：這天勾的、其他天已經勾過的
     const doneHere = log ? splitDone(log.done) : [];
     const doneElse = {}; if (d) logsOf(d.id).forEach(l => { if (l.date !== st.date) splitDone(l.done).forEach(a => { if (!doneElse[a] || l.date < doneElse[a]) doneElse[a] = l.date; }); });
+    // 之前的日誌已完工的區域，之後就不再出現
+    const AO = AR.filter(a => !(doneElse[a] && doneElse[a] < st.date));
     // 每人的區域；最多人一樣的那組當作「今天的工作區域」，其他人算個別指定
     const areasOf = c => { const m = String((c && c.note) || '').split('｜區域：')[1]; return m ? m.split('、') : []; };
     const cnt = {}; Object.values(segs).flat().forEach(c => { const k = areasOf(c).join('、'); cnt[k] = (cnt[k] || 0) + 1; });
@@ -837,9 +839,9 @@ function viewLog(tid, did, date, kind) {
       const ov = seg && !c ? [] : ovOf(c);
       return `<div class="crew ${c || seg ? 'on' : ''} ${seg ? 'seg' : ''}" data-p="${esc(n)}">${seg ? `<span class="h sg"><button type="button" class="rm" aria-label="刪除這段">✕</button><span>另一段</span></span>` : `<label class="h"><input type="checkbox" ${c ? 'checked' : ''}><b>${esc(n)}</b></label>`}
           <div class="d"><select data-k="machine">${opt(machines, c ? c.machine : (m1 || NO_MACHINE))}</select><button type="button" class="tm">${s0}–${e0}</button></div>
-          <div class="t"><select data-k="start">${opt(TIMES, s0)}</select><span>–</span><select data-k="end">${opt(TIMES, e0)}</select></div>${AR.length ? `
+          <div class="t"><select data-k="start">${opt(TIMES, s0)}</select><span>–</span><select data-k="end">${opt(TIMES, e0)}</select></div>${AO.length ? `
           <div class="ab"><button type="button" class="abt"></button>${seg ? '' : '<button type="button" class="abt sp">＋ 分時段</button>'}</div>
-          <div class="ac chips" data-ov="${ov ? 1 : ''}"><button type="button" class="chip rs">↺ 還原</button>${[...new Set([...AR, ...(ov || [])])].map(a => `<button type="button" class="chip a ${ov && ov.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; };
+          <div class="ac chips" data-ov="${ov ? 1 : ''}"><button type="button" class="chip rs">↺ 還原</button>${[...new Set([...AO, ...(ov || [])])].map(a => `<button type="button" class="chip a ${ov && ov.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div>` : ''}</div>`; };
     const wxParts = String(log ? log.weather : '').split('／').map(x => x.trim()).filter(Boolean);
     $('#main').innerHTML = `
       <div class="card lg">
@@ -849,11 +851,11 @@ function viewLog(tid, did, date, kind) {
         <div class="lrow"><input id="l_date" type="date" value="${st.date}" aria-label="日期"><div class="seg" id="l_shs">${Object.keys(SHIFTS).map(k => `<button type="button" class="${k === shift ? 'on' : ''}">${k}</button>`).join('')}</div>
           <select id="l_shift" hidden>${Object.keys(SHIFTS).map(k => `<option ${k === shift ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
       </div>
-      ${AR.length ? `<h2>做哪裡</h2>
-      <div class="card lg" id="l_area"><div class="chips">${[...new Set([...AR, ...dayAreas])].map(a => `<button type="button" class="chip ${dayAreas.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div></div>` : ''}
-      ${AR.length ? `<h2>做完了嗎？<span class="mu">（做完的點一下）</span></h2>
-      <div class="card lg" id="l_done"><div class="chips">${AR.map(a => doneElse[a] ? `<span class="chip pre">✓ ${esc(a)} <small>${md(doneElse[a])}</small></span>` : `<button type="button" class="chip ok ${doneHere.includes(a) ? 'on' : ''}">${doneHere.includes(a) ? '✓ ' : ''}${esc(a)}</button>`).join('')}</div>
-        <div class="mu" style="font-size:13px;margin-top:8px">完工 ${AR.filter(a => doneElse[a] || doneHere.includes(a)).length}/${AR.length}</div></div>` : ''}
+      ${AO.length ? `<h2>做哪裡</h2>
+      <div class="card lg" id="l_area"><div class="chips">${[...new Set([...AO, ...dayAreas])].map(a => `<button type="button" class="chip ${dayAreas.includes(a) ? 'on' : ''}">${esc(a)}</button>`).join('')}</div></div>` : ''}
+      ${AR.length ? `<h2>已完工<span class="mu">（做完的點一下，之後的日誌就不再出現）</span></h2>
+      <div class="card lg" id="l_done"><div class="chips">${AO.map(a => doneElse[a] ? `<span class="chip pre">✓ ${esc(a)} <small>${md(doneElse[a])}</small></span>` : `<button type="button" class="chip ok ${doneHere.includes(a) ? 'on' : ''}">${doneHere.includes(a) ? '✓ ' : ''}${esc(a)}</button>`).join('') || '<span class="mu">全部區域都已完工</span>'}</div>
+        <div class="mu" style="font-size:13px;margin-top:8px">已完工 ${AR.filter(a => doneElse[a] || doneHere.includes(a)).length}/${AR.length}</div></div>` : ''}
       <h2>誰出工 <span class="mu" id="l_cnt"></span></h2>
       <div class="card lg">
         <div class="chips big" id="l_who">${people.map(n => `<button type="button" class="chip ${crew[n] ? 'on' : ''}" data-p="${esc(n)}">${esc(n)}</button>`).join('') || '<div class="empty">機具人員登記系統裡還沒有人員</div>'}</div>
@@ -877,7 +879,7 @@ function viewLog(tid, did, date, kind) {
     $('#l_wx').onclick = e => { if (e.target.classList.contains('chip')) { e.target.classList.toggle('on'); $('#l_weather').value = [...document.querySelectorAll('#l_wx .chip.on')].map(x => x.textContent).join('／'); dirty = true; } };
     $('#l_shs').onclick = e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#l_shs button').forEach(x => x.classList.toggle('on', x === b)); const sel = $('#l_shift'); sel.value = b.textContent; sel.dispatchEvent(new Event('change')); dirty = true; };
     if ($('#l_done')) $('#l_done').onclick = e => { const b = e.target.closest('button.chip'); if (!b) return; b.classList.toggle('on'); const nm = b.textContent.replace(/^✓ /, ''); b.textContent = (b.classList.contains('on') ? '✓ ' : '') + nm;
-      const n = AR.filter(a => doneElse[a]).length + document.querySelectorAll('#l_done button.chip.on').length; $('#l_done .mu').textContent = `完工 ${n}/${AR.length}`; dirty = true; };
+      const n = AR.filter(a => doneElse[a]).length + document.querySelectorAll('#l_done button.chip.on').length; $('#l_done > .mu').textContent = `已完工 ${n}/${AR.length}`; dirty = true; };
     const setOn = (c, on) => { c.classList.toggle('on', on); c.querySelector('input[type=checkbox]').checked = on;
       if (!on) while (c.nextElementSibling && c.nextElementSibling.classList.contains('seg')) c.nextElementSibling.remove(); };
     const cntLabel = () => { const n = document.querySelectorAll('#l_who .chip.on').length; $('#l_cnt').textContent = n ? n + ' 人' : '（點名字加入）'; };
