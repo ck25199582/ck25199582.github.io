@@ -87,6 +87,17 @@ select{height:42px}
 .pill{display:inline-block;font-size:12px;padding:1px 7px;border-radius:4px;background:var(--pri-soft);color:var(--pri);margin-right:4px}
 .muted{color:var(--muted)}
 .nw{white-space:nowrap}
+.vg{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:10px}
+.vg>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 14px}
+.vg .vh{flex:1;min-width:0}
+.vg>summary::-webkit-details-marker{display:none}
+.vg>summary::before{content:'▸';color:var(--muted);transition:transform .15s}
+.vg[open]>summary::before{transform:rotate(90deg)}
+.vg .vn{font-size:17px;font-weight:700}
+.vg .vs{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.vg .amt{font-weight:700;color:var(--pri);white-space:nowrap}
+.vg>.list{padding:0 10px 10px}
+.vg.off .vn{color:var(--muted)}
 .badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;font-weight:600}
 .badge.now{background:#fdecc8;color:#9a3412}
 .badge.soon{background:#fef9c3;color:#854d0e}
@@ -579,17 +590,33 @@ async function runMaint() {
     });
     const head = `<div class="sum"><div><b>${money(bills.length)}${d.capped ? '+' : ''}</b><span>維修單</span></div><div><b>${money(d.total)}</b><span>金額合計（元，共 ${money(d.count)} 項）</span></div></div>` +
       (d.capped ? `<p class="muted" style="font-size:13px;margin:0 0 10px">項目較多，下面只列出最新的 ${d.rows.length} 項，可縮小條件再查；金額合計是全部的。</p>` : '');
-    bills.sort((x, y) => y.date.localeCompare(x.date) || x.vehicle.localeCompare(y.vehicle, 'zh-Hant'));
-    const oneVeh = bills.length > 1 && bills.every(b => b.vehicle === bills[0].vehicle);
+    // 以車號為主：使用中排前面，依序大車、小車、板架，停駛放最後；每台車底下照日期新到舊
+    const alias = (META && META.alias) || {}, stop = (META && META.stop) || {};
+    const groups = [], gi = {};
+    bills.sort((x, y) => y.date.localeCompare(x.date));
+    bills.forEach(b => {
+      const v = alias[b.vehicle] || b.vehicle || '（未填車輛）';
+      let g = gi[v];
+      if (!g) { g = gi[v] = { v, cat: b.cat || (VCAT && VCAT[v]) || '', bills: [], total: 0 }; groups.push(g); }
+      g.bills.push(b); g.total += b.total;
+    });
+    const CAT_ORDER = ['大車', '小車', '板架'];
+    const rank = g => (stop[g.v] ? 100 : 0) + (CAT_ORDER.includes(g.cat) ? CAT_ORDER.indexOf(g.cat) : 3);
+    groups.sort((x, y) => rank(x) - rank(y) || x.v.localeCompare(y.v, 'zh-Hant'));
     const oneShop = bills.length > 1 && bills.every(b => b.shop === bills[0].shop);
-    const same = [oneVeh && bills[0].vehicle && '車輛：' + esc(bills[0].vehicle), oneShop && bills[0].shop && '修理廠：' + esc(bills[0].shop)].filter(Boolean);
-    $('#m-out').innerHTML = head + (same.length ? `<p class="same">${same.join('　')}</p>` : '') + '<div class="list">' + bills.map(b => `
-      <div class="item">
-        <div class="top"><span class="main" style="margin:0">${oneVeh ? esc(b.date) : esc(b.vehicle)}</span><span class="amt">$${money(b.total)}</span></div>
-        <div class="date">${[!oneVeh && esc(b.date), !oneShop && esc(b.shop || '（無修理廠）'), b.km && '里程 ' + money(b.km)].filter(Boolean).join('　')}</div>
-        <table class="bill"><tbody>${b.items.map(r => `<tr><td>${esc(r[3])}</td><td class="muted">${esc(r[4])}</td><td class="num">${r[6] ? money(r[6]) : ''}</td></tr>`).join('')}</tbody></table>
-        ${b.notes.length ? `<div class="note">${esc(b.notes.join('；'))}</div>` : ''}
-      </div>`).join('') + '</div>';
+    const open = groups.length === 1;
+    $('#m-out').innerHTML = head + (oneShop && bills[0].shop ? `<p class="same">修理廠：${esc(bills[0].shop)}</p>` : '') + groups.map(g => `
+      <details class="vg${stop[g.v] ? ' off' : ''}"${open ? ' open' : ''}>
+        <summary><span class="vh"><span class="vn">${esc(g.v)}</span>${g.cat ? `<span class="tag">${esc(g.cat)}</span>` : ''}${stop[g.v] ? '<span class="tag">停駛</span>' : ''}
+          <span class="vs">${g.bills.length} 張・最近 ${esc(g.bills[0].date)}</span></span><span class="amt">$${money(g.total)}</span></summary>
+        <div class="list">${g.bills.map(b => `
+        <div class="item">
+          <div class="top"><span class="main" style="margin:0">${esc(b.date)}${b.vehicle !== g.v ? ` <span class="tag">舊車號 ${esc(b.vehicle)}</span>` : ''}</span><span class="amt">$${money(b.total)}</span></div>
+          <div class="date">${[!oneShop && esc(b.shop || '（無修理廠）'), b.km && '里程 ' + money(b.km)].filter(Boolean).join('　')}</div>
+          <table class="bill"><tbody>${b.items.map(r => `<tr><td>${esc(r[3])}</td><td class="muted">${esc(r[4])}</td><td class="num">${r[6] ? money(r[6]) : ''}</td></tr>`).join('')}</tbody></table>
+          ${b.notes.length ? `<div class="note">${esc(b.notes.join('；'))}</div>` : ''}
+        </div>`).join('')}</div>
+      </details>`).join('');
   } catch (e) { $('#m-out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }
 }
 
