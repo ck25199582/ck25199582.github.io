@@ -81,6 +81,34 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .login{max-width:360px;margin:40px auto;text-align:center}
 .login input{margin:8px 0 12px;text-align:center}
 .foot{font-size:12px;color:var(--muted);text-align:center;margin:16px 0 8px;line-height:1.6}
+
+.row.exp{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px}
+.row.exp .btn{padding:7px 14px;font-size:14px}
+.btn.sec{background:#fff;color:var(--pri)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.sheet-in{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+@media(min-width:600px){.sheet{align-items:center}.sheet-in{border-radius:14px}}
+.sheet-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:17px}
+.sheet .x{border:0;background:none;font-size:20px;color:var(--muted);cursor:pointer;padding:4px 8px}
+.sheet .small{font-size:12px;margin:8px 0}
+#pv{position:fixed;inset:0;z-index:60;background:#374151;display:flex;flex-direction:column}
+#pv .pv-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top));background:#fff;font-size:17px}
+#pv .pv-bar span{display:flex;gap:8px}
+#pv .pv-bar .btn{padding:8px 14px}
+#pv .pv-body{flex:1;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch}
+#pv img{display:block;width:100%;max-width:900px;margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#stmtBox{position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#000;padding:28px 26px;font-size:12.5px;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+#stmtBox .co{text-align:center;font-size:21px;font-weight:700;margin-bottom:8px}
+#stmtBox .two{display:flex;justify-content:space-between;line-height:1.8}
+#stmtBox .title{text-align:center;font-size:20px;font-weight:700;border-top:2px solid #000;border-bottom:1px solid #000;margin:8px 0 6px;padding:4px 0;letter-spacing:6px}
+#stmtBox table{width:100%;border-collapse:collapse;margin-top:6px}
+#stmtBox th,#stmtBox td{border:1px solid #000;padding:4px 4px;text-align:left}
+#stmtBox th{text-align:center;background:#f2f2f2;white-space:nowrap}
+#stmtBox td.c{text-align:center;white-space:nowrap}
+#stmtBox td.n{text-align:right;white-space:nowrap}
+#stmtBox tr.no td{background:#fff4f0}
+#stmtBox tr.tot td{font-weight:600}
+#stmtBox .foot2{margin-top:10px;font-size:12px;line-height:1.7}
 </style>
 </head>
 <body>
@@ -113,21 +141,31 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
       </div>
       <div id="rangeBox" class="hidden">
         <div class="grid" style="margin-top:12px">
-          <div><label for="from">出帳日期 從</label><input type="date" id="from"></div>
+          <div><label for="from" id="lb-from">出帳日期 從</label><input type="date" id="from"></div>
           <div><label for="to">到</label><input type="date" id="to"></div>
         </div>
-        <div class="quick" id="rg-chips">
-          <button class="chip" data-rg="6m">近半年</button>
-          <button class="chip" data-rg="y">今年</button>
-          <button class="chip" data-rg="ly">去年</button>
-          <button class="chip on" data-rg="">全部期間</button>
-        </div>
+        <div class="quick" id="rg-chips"></div>
       </div>
     </div>
     <div id="out"></div>
     <p class="foot" id="updated"></p>
   </main>
 </section>
+<div id="stmt" class="sheet hidden">
+  <div class="sheet-in">
+    <div class="sheet-hd"><b>輸出對帳表</b><button class="x" id="st-close" aria-label="關閉">✕</button></div>
+    <p class="muted" id="st-info"></p>
+    <div class="grid">
+      <div class="full"><label for="st-name">客戶名稱（印在對帳表上）</label><input id="st-name"></div>
+    </div>
+    <p class="muted small">會照目前畫面上的條件（未收款／已收款／全部、日期範圍）輸出。客戶名稱會記在這支手機或這台電腦，下次自動帶入。</p>
+    <div class="row exp"><button class="btn" id="st-pdf">輸出 PDF</button><button class="btn sec" id="st-jpg">輸出 JPG</button></div>
+  </div>
+</div>
+<div id="pv" class="hidden" role="dialog" aria-label="JPG 預覽">
+  <div class="pv-bar"><b>預覽</b><span><button class="btn" id="pv-save">儲存／分享</button><button class="btn sec" id="pv-close">關閉</button></span></div>
+  <div class="pv-body"><img id="pv-img" alt="預覽圖"></div>
+</div>
 <div id="loading"><div>讀取中…</div></div>
 
 <script>
@@ -143,7 +181,7 @@ let PW = store.get('ds_pw') || store.get('wt_pw') || '';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const money = n => Number(n || 0).toLocaleString('zh-TW');
 const d = s => s && /^\d{4}-\d\d-\d\d$/.test(s) ? s.replace(/-/g, '/') : esc(s || '');
-let OV = null, STATUS = 'unpaid', lastUpdated = 0, quietBusy = false, seq = 0;
+let LAST = null, OV = null, STATUS = 'unpaid', lastUpdated = 0, quietBusy = false, seq = 0;
 
 async function api(action, payload = {}, quiet) {
   if (!quiet) $('#loading').style.display = 'flex';
@@ -195,17 +233,31 @@ function run() {
   const q = $('#q').value.trim();
   $('#qClear').classList.toggle('hidden', !q);
   $('#rangeBox').classList.toggle('hidden', !q && STATUS !== 'paid' && STATUS !== '');
+  drawRanges();
   history.replaceState(null, '', q ? '#' + encodeURIComponent(q) : location.pathname);
   if (!q && (STATUS === 'unpaid' || STATUS === 'check')) return renderOverview();
   return runQuery();
 }
 
+/* 依客戶編號排：公、竹、北、豐、其、路，其他字頭（怪…）在後，沒有編號的最後；同字頭照數字 */
+const PREFIX = ['公', '竹', '北', '豐', '其', '路'];
+function codeKey(c) {
+  const m = String(c.code || '').match(/^(\D*)(\d+)/);
+  if (!m) return [99, '', 0];
+  const i = PREFIX.indexOf(m[1]);
+  return [i < 0 ? 50 : i, m[1], Number(m[2])];
+}
+function byCode(a, b) {
+  const x = codeKey(a), y = codeKey(b);
+  return x[0] - y[0] || x[1].localeCompare(y[1], 'zh-Hant') || x[2] - y[2] || a.client.localeCompare(b.client, 'zh-Hant');
+}
+
 function renderOverview() {
   const check = STATUS === 'check';
-  const list = OV.clients.filter(c => check ? c.checkN : c.unpaidN).sort((a, b) => check ? b.check - a.check : b.unpaid - a.unpaid);
+  const list = OV.clients.filter(c => check ? c.checkN : c.unpaidN).sort(byCode);
   const tot = list.reduce((s, c) => s + (check ? c.check : c.unpaid), 0), n = list.reduce((s, c) => s + (check ? c.checkN : c.unpaidN), 0);
   let h = `<div class="sum"><div><b>${list.length}</b><span>家客戶</span></div><div><b>${n}</b><span>筆</span></div><div><b class="${check ? 'warn' : 'no'}">${money(tot)}</b><span>${check ? '支票未到期金額' : '未收金額'}</span></div></div>`;
-  h += `<div class="hd"><b>${check ? '有支票還沒到期的客戶' : '還有帳沒收的客戶'}</b><span>點客戶看明細</span></div>`;
+  h += `<div class="hd"><b>${check ? '有支票還沒到期的客戶' : '還有帳沒收的客戶'}</b><span>依編號排，點客戶看明細</span></div>`;
   if (!list.length) h += `<p class="msg">${check ? '目前沒有未到期的支票' : '目前每一筆都已收款'}</p>`;
   h += '<div class="list">' + list.map(c => `<button class="cl" data-c="${esc(c.client)}"><div class="nm"><b>${esc(c.client)}</b><small>${esc(c.code)}</small>
     <span>${check ? `${c.checkN} 張支票未到期` : `${c.unpaidN} 筆未收，最早 ${d(c.oldest)} 出帳`}</span></div>
@@ -216,9 +268,9 @@ function renderOverview() {
 async function runQuery(quiet) {
   const q = $('#q').value.trim(), my = ++seq;
   // 打的是編號（例：公005）：同編號的客戶一起列；打的是客戶名稱：只列那一家
-  const byCode = q && OV.clients.some(x => x.code && x.code.toUpperCase() === q.toUpperCase());
-  const c = q && !byCode ? matchClient(q) : null;
-  const filters = { q: c ? c.client : q, exact: c || byCode ? '1' : '', status: STATUS, from: $('#from').value, to: $('#to').value };
+  const byCodeQ = q && OV.clients.some(x => x.code && x.code.toUpperCase() === q.toUpperCase());
+  const c = q && !byCodeQ ? matchClient(q) : null;
+  const filters = { q: c ? c.client : q, exact: c || byCodeQ ? '1' : '', status: STATUS, from: $('#from').value, to: $('#to').value, by: rangeMode() };
   let r;
   try { r = await api('ar', { filters }, quiet); }
   catch (e) { if (!quiet) $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
@@ -230,10 +282,12 @@ async function runQuery(quiet) {
     // 單一客戶：另外標出這家目前還沒收的
     h += `<div class="sum"><div><b>${r.count}</b><span>筆</span></div><div><b class="no">${money(c.unpaid)}</b><span>未收（${c.unpaidN} 筆）</span></div><div><b class="warn">${money(c.check)}</b><span>支票未到期</span></div></div>`;
   } else {
-    const label = STATUS === 'unpaid' ? '未收金額' : STATUS === 'check' ? '支票未到期金額' : STATUS === 'paid' ? '已收金額' : '總金額';
+    const label = STATUS === 'unpaid' ? '未收金額' : STATUS === 'check' ? '支票未到期金額' : STATUS === 'paid' ? (RG === 'm' ? '本月收款' : RG === 'lm' ? '上月收款' : RG === 'y' ? '今年收款' : '已收金額') : '總金額';
     const cls = STATUS === 'unpaid' ? 'no' : STATUS === 'check' ? 'warn' : '';
     h += `<div class="sum"><div><b>${r.count}</b><span>筆</span></div><div><b class="${cls}">${money(s.total)}</b><span>${label}</span></div>${STATUS === '' ? `<div><b class="no">${money(s.unpaid)}</b><span>其中未收</span></div>` : ''}</div>`;
   }
+  LAST = { c, code: byCodeQ ? q : '', r, filters };
+  if (c || byCodeQ) h += `<div class="row exp"><span class="muted">輸出對帳表，傳給客戶：</span><button class="btn" data-exp="pdf">PDF</button><button class="btn sec" data-exp="jpg">JPG</button></div>`;
   if (c) h += `<div class="hd"><b>${esc(c.client)} <span>${esc(c.code)}</span></b><span>由新到舊</span></div>`;
   if (!r.rows.length) h += `<p class="msg">${q && !c ? '找不到這個客戶，換個寫法試試（名稱的一部分或編號）' : '沒有符合的帳'}</p>`;
   h += '<div class="list">' + r.rows.map(x => card(x, r.today, !c)).join('') + '</div>';
@@ -268,14 +322,28 @@ function card(x, today, showClient) {
   </div>`;
 }
 
+/* 時間快選：已收款看「收款日」（本月、上月、今年、全部）；其他看「出帳日期」 */
+const RANGES = {
+  pay: [['m', '本月'], ['lm', '上月'], ['y', '今年'], ['', '全部']],
+  bill: [['6m', '近半年'], ['y', '今年'], ['ly', '去年'], ['', '全部期間']]
+};
+let RG = '';
+function rangeMode() { return STATUS === 'paid' ? 'pay' : 'bill'; }
+function drawRanges() {
+  const mode = rangeMode();
+  $('#lb-from').textContent = mode === 'pay' ? '收款日 從' : '出帳日期 從';
+  $('#rg-chips').innerHTML = RANGES[mode].map(([k, t]) => `<button class="chip${k === RG ? ' on' : ''}" data-rg="${k}">${t}</button>`).join('');
+}
 function setRange(k) {
-  const now = new Date(), f = dt => dt.toLocaleDateString('sv-SE');
+  const now = new Date(), f = dt => dt.toLocaleDateString('sv-SE'), y = now.getFullYear(), m = now.getMonth();
   let a = '', b = '';
-  if (k === '6m') { const s = new Date(now); s.setMonth(s.getMonth() - 6); a = f(s); b = f(now); }
-  if (k === 'y') { a = now.getFullYear() + '-01-01'; b = now.getFullYear() + '-12-31'; }
-  if (k === 'ly') { a = (now.getFullYear() - 1) + '-01-01'; b = (now.getFullYear() - 1) + '-12-31'; }
-  $('#from').value = a; $('#to').value = b;
-  document.querySelectorAll('#rg-chips .chip').forEach(c => c.classList.toggle('on', c.dataset.rg === k));
+  if (k === '6m') { const s = new Date(now); s.setMonth(m - 6); a = f(s); b = f(now); }
+  if (k === 'y') { a = y + '-01-01'; b = y + '-12-31'; }
+  if (k === 'ly') { a = (y - 1) + '-01-01'; b = (y - 1) + '-12-31'; }
+  if (k === 'm') { a = f(new Date(y, m, 1)); b = f(new Date(y, m + 1, 0)); }
+  if (k === 'lm') { a = f(new Date(y, m - 1, 1)); b = f(new Date(y, m, 0)); }
+  RG = k; $('#from').value = a; $('#to').value = b;
+  drawRanges();
 }
 
 $('#loginBtn').onclick = async () => {
@@ -292,16 +360,122 @@ $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(run,
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(qt); $('#q').blur(); run(); } });
 $('#qClear').onclick = () => { $('#q').value = ''; run(); };
 document.querySelectorAll('#st-chips .chip').forEach(b => b.onclick = () => {
+  const before = rangeMode();
   STATUS = b.dataset.st;
   document.querySelectorAll('#st-chips .chip').forEach(c => c.classList.toggle('on', c === b));
+  if (rangeMode() !== before) setRange(''); else drawRanges();
   run();
 });
-document.querySelectorAll('#rg-chips .chip').forEach(b => b.onclick = () => { setRange(b.dataset.rg); run(); });
-['#from', '#to'].forEach(id => $(id).addEventListener('change', () => { document.querySelectorAll('#rg-chips .chip').forEach(c => c.classList.remove('on')); run(); }));
+$('#rg-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; setRange(b.dataset.rg); run(); });
+['#from', '#to'].forEach(id => $(id).addEventListener('change', () => { RG = null; drawRanges(); run(); }));
 $('#out').addEventListener('click', e => {
   const b = e.target.closest('.cl'); if (!b) return;
   $('#q').value = b.dataset.c; run(); window.scrollTo({ top: 0, behavior: 'smooth' });
 });
+
+/* ---------- 輸出對帳表（PDF／JPG） ---------- */
+const CO = { name: '正國機械工程 / 正昌交通股份 有限公司', tax: '25199582 / 07096607', addr: '新竹市中華路一段78巷26號', tel: '03-5329988' };
+const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const roc = s => { if (!s || !/^\d{4}-/.test(s)) return esc(s || ''); const [y, m, dd] = s.split('-'); return `${+y - 1911}/${m}/${dd}`; };
+const loadJs = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => no(new Error('載入失敗，請檢查網路')); document.head.appendChild(t); });
+async function saveBlob(blob, name) {
+  const file = new File([blob], name, { type: blob.type });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: '對帳表' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+let pvFile = null;
+function showPreview(blob, name) {
+  const img = $('#pv-img');
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(blob); pvFile = { blob, name };
+  $('#pv .pv-body').scrollTop = 0; $('#pv').classList.remove('hidden');
+}
+$('#pv-close').onclick = () => { $('#pv').classList.add('hidden'); pvFile = null; };
+$('#pv-save').onclick = () => { if (pvFile) saveBlob(pvFile.blob, pvFile.name); };
+
+// 把排好版的區塊轉成 JPG（先預覽）或 A4 直式 PDF（分頁切在列與列之間）
+async function renderToFile(box, kind, name) {
+  await loadJs('/search/vendor/html2canvas.min.js');
+  if (kind === 'pdf') await loadJs('/search/vendor/jspdf.umd.min.js');
+  document.body.appendChild(box);
+  const w = box.offsetWidth, h = box.offsetHeight;
+  const scale = Math.max(0.6, Math.min(2, Math.sqrt(14e6 / (w * h))));
+  const canvas = await html2canvas(box, { scale, backgroundColor: '#ffffff', logging: false });
+  if (kind === 'jpg') {
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
+    return showPreview(blob, name + '.jpg');
+  }
+  const pdf = new jspdf.jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 24;
+  const k = (pw - m * 2) / canvas.width, pageH = Math.floor((ph - m * 2) / k);
+  const top = box.getBoundingClientRect().top;
+  const cuts = [...box.querySelectorAll('tr, .keep')].map(tr => Math.round((tr.getBoundingClientRect().bottom - top) * scale));
+  let y = 0, first = true;
+  while (y < canvas.height - 1) {
+    let end = Math.min(canvas.height, y + pageH);
+    if (end < canvas.height) { const c = cuts.filter(v => v > y + 40 && v <= end).pop(); if (c) end = c; }
+    const part = document.createElement('canvas'); part.width = canvas.width; part.height = end - y;
+    part.getContext('2d').drawImage(canvas, 0, y, canvas.width, end - y, 0, 0, canvas.width, end - y);
+    if (!first) pdf.addPage();
+    pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, canvas.width * k, (end - y) * k);
+    first = false; y = end;
+  }
+  await saveBlob(pdf.output('blob'), name + '.pdf');
+}
+
+const stKey = () => 'ar_cu_' + (LAST.c ? LAST.c.client : LAST.code);
+function openStmt() {
+  if (!LAST) return;
+  const { c, code, r } = LAST;
+  if (r.capped) return alert(`符合的帳超過 ${r.rows.length} 筆，請先把日期範圍縮小再輸出。`);
+  $('#st-name').value = store.get(stKey()) || (c ? c.client : code);
+  $('#st-info').textContent = `${c ? c.client + (c.code ? '（' + c.code + '）' : '') : code}：${r.count} 筆，總金額 ${money(r.sum.total)}，其中未收 ${money(r.sum.unpaid)}`;
+  $('#stmt').classList.remove('hidden');
+}
+function stmtBox() {
+  const { c, code, r, filters } = LAST;
+  const name = $('#st-name').value.trim() || (c ? c.client : code);
+  store.set(stKey(), name);
+  const rows = r.rows.slice().sort((a, b) => (a[0] || '').localeCompare(b[0] || '') || a[16] - b[16]); // 舊到新
+  const dates = rows.map(x => x[0]).filter(Boolean);
+  const byPay = filters.by === 'pay' && (filters.from || filters.to);
+  const from = byPay ? '' : (filters.from || dates[0] || ''), to = byPay ? '' : (filters.to || dates[dates.length - 1] || '');
+  const kind = { unpaid: '（未收款）', paid: '（已收款）', check: '（支票未到期）' }[STATUS] || '';
+  const s = rows.reduce((t, x) => { t.amt += x[7]; t.tax += x[8]; t.oth += x[9]; t.tot += x[10]; if (x[11]) t.paid += x[10]; else t.un += x[10]; return t; }, { amt: 0, tax: 0, oth: 0, tot: 0, paid: 0, un: 0 });
+  const box = document.createElement('div'); box.id = 'stmtBox';
+  box.innerHTML = `
+    <div class="keep">
+      <div class="co">${esc(CO.name)}</div>
+      <div class="two"><span>公司地址：${esc(CO.addr)}</span><span>TEL：${esc(CO.tel)}</span></div>
+      <div class="two"><span>統一編號：${esc(CO.tax)}</span><span></span></div>
+      <div class="title">帳款對帳表${kind}</div>
+      <div class="two"><span>客戶名稱：${esc(name)}</span><span>${byPay ? `收款日：${roc(filters.from)} ～ ${roc(filters.to)}` : `出帳期間：${roc(from)} ～ ${roc(to)}`}</span></div>
+      <div class="two"><span>${c && c.code ? '客戶編號：' + esc(c.code) : code ? '客戶編號：' + esc(code) : ''}</span><span>列表日期：${roc(ymd(new Date()))}</span></div>
+    </div>
+    <table><thead><tr><th>序號</th><th>出帳日期</th>${c ? '' : '<th>客戶</th>'}<th>內容</th><th>發票號碼</th><th>金額</th><th>稅金</th><th>其他</th><th>總金額</th><th>收款</th><th>收款日</th><th>方式</th><th>支票到期</th></tr></thead>
+    <tbody>${rows.map((x, i) => `<tr class="${x[11] ? '' : 'no'}"><td class="c">${i + 1}</td><td class="c">${roc(x[0])}</td>${c ? '' : `<td>${esc(x[2])}</td>`}<td>${esc(x[3])}</td><td class="c">${esc(x[5])}</td><td class="n">${money(x[7])}</td><td class="n">${x[8] ? money(x[8]) : ''}</td><td class="n">${x[9] ? money(x[9]) : ''}</td><td class="n">${money(x[10])}</td><td class="c">${x[11] ? '已收' : '<b>未收</b>'}</td><td class="c">${x[12] ? roc(x[12]) : ''}</td><td class="c">${esc(x[13])}</td><td class="c">${x[14] ? roc(x[14]) : ''}</td></tr>`).join('')}
+    <tr class="tot"><td colspan="${c ? 4 : 5}" class="c">合計（${rows.length} 筆）</td><td class="n">${money(s.amt)}</td><td class="n">${money(s.tax)}</td><td class="n">${s.oth ? money(s.oth) : ''}</td><td class="n">${money(s.tot)}</td><td colspan="4"></td></tr>
+    ${STATUS === '' ? `<tr class="tot"><td colspan="${c ? 7 : 8}" class="c">已收</td><td class="n">${money(s.paid)}</td><td colspan="4"></td></tr>
+    <tr class="tot"><td colspan="${c ? 7 : 8}" class="c">未收</td><td class="n"><b>${money(s.un)}</b></td><td colspan="4"></td></tr>` : ''}
+    </tbody></table>
+    <div class="foot2 keep">${s.un ? `尚未收款合計：<b>${money(s.un)}</b> 元，敬請核對後惠予付款。` : '以上帳款均已收訖，謝謝。'}如有疑問請來電 ${esc(CO.tel)}。</div>`;
+  return { box, name: `statement_${ymd(new Date()).replace(/-/g, '')}` }; // 檔名用英數，各家瀏覽器下載都不會變亂碼
+}
+async function exportStmt(kind) {
+  let box;
+  $('#loading').style.display = 'flex';
+  try { const st = stmtBox(); box = st.box; await renderToFile(box, kind, st.name); $('#stmt').classList.add('hidden'); }
+  catch (e) { alert('輸出失敗：' + e.message); }
+  finally { if (box) box.remove(); $('#loading').style.display = 'none'; }
+}
+$('#out').addEventListener('click', e => { const b = e.target.closest('[data-exp]'); if (b) openStmt(); });
+$('#st-close').onclick = () => $('#stmt').classList.add('hidden');
+$('#stmt').addEventListener('click', e => { if (e.target.id === 'stmt') $('#stmt').classList.add('hidden'); });
+$('#st-pdf').onclick = () => exportStmt('pdf');
+$('#st-jpg').onclick = () => exportStmt('jpg');
 
 // 畫面開著時：資料有更新就自動重新整理
 async function refresh(quiet) {
