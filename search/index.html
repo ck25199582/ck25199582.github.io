@@ -230,16 +230,8 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
       <div><label>對帳期間（迄）</label><input type="date" id="st-to"></div>
     </div>
     <label class="chk"><input type="checkbox" id="st-vat" checked> 加 5% 營業稅</label>
-    <details class="co-box"><summary>開立公司資料</summary>
-      <div class="grid">
-        <div class="full"><label>公司名稱</label><input id="st-co-name"></div>
-        <div class="full"><label>公司地址</label><input id="st-co-addr"></div>
-        <div><label>統一編號</label><input id="st-co-tax"></div>
-        <div><label>TEL</label><input id="st-co-tel"></div>
-        <div><label>FAX</label><input id="st-co-fax"></div>
-      </div>
-    </details>
-    <p class="muted small">客戶與公司資料只會記在這支手機或這台電腦，下次自動帶入。</p>
+
+    <p class="muted small">客戶地址、統編會記在這支手機或這台電腦，下次自動帶入。</p>
     <div class="row"><button class="btn" id="st-pdf">輸出 PDF</button><button class="btn sec" id="st-jpg">輸出 JPG</button></div>
   </div>
 </div>
@@ -610,17 +602,16 @@ async function renderToFile(box, kind, name, portrait) {
 /* 一鍵對帳單：照「正國對帳範本」的格式，用目前查到的車趟產生 */
 const roc = d => { const [y, m, dd] = d.split('-'); return `${+y - 1911}/${m}/${dd}`; };
 const ls = { get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
-const CO_DEFAULT = { name: '正國交通股份有限公司', addr: '', tax: '', tel: '', fax: '' };
+// 對帳單抬頭：兩家公司一起顯示
+const CO = { name: '正國機械工程 / 正昌交通股份 有限公司', tax: '25199582 / 07096607', addr: '新竹市中華路一段78巷26號', tel: '03-5329988' };
 function openStmt() {
   if (!lastTrips) return;
   const { f, d } = lastTrips;
   const clients = [...new Set(d.rows.map(r => r[2]).filter(Boolean))];
   if (clients.length !== 1) return alert(clients.length ? `目前結果有 ${clients.length} 個客戶，請先在「客戶」選一個再產生對帳單。` : '沒有客戶資料');
   const c = clients[0];
-  const co = Object.assign({}, CO_DEFAULT, ls.get('ds_co') || {});
   const cu = ls.get('ds_cu_' + c) || {};
   const dates = d.rows.map(r => r[0]).sort();
-  $('#st-co-name').value = co.name; $('#st-co-addr').value = co.addr; $('#st-co-tax').value = co.tax; $('#st-co-tel').value = co.tel; $('#st-co-fax').value = co.fax;
   $('#st-name').value = cu.name || c; $('#st-addr').value = cu.addr || ''; $('#st-tax').value = cu.tax || ''; $('#st-tel').value = cu.tel || '';
   $('#st-from').value = f.from || dates[0]; $('#st-to').value = f.to || dates[dates.length - 1];
   $('#st-vat').checked = cu.vat !== false;
@@ -631,10 +622,10 @@ function openStmt() {
 function stmtBox() {
   const { d } = lastTrips;
   const v = id => $('#' + id).value.trim();
-  const co = { name: v('st-co-name'), addr: v('st-co-addr'), tax: v('st-co-tax'), tel: v('st-co-tel'), fax: v('st-co-fax') };
+  const co = CO;
   const c = d.rows[0][2];
   const cu = { name: v('st-name'), addr: v('st-addr'), tax: v('st-tax'), tel: v('st-tel'), vat: $('#st-vat').checked };
-  ls.set('ds_co', co); ls.set('ds_cu_' + c, cu);   // 只存在這支手機／電腦，下次自動帶入
+  ls.set('ds_cu_' + c, cu);   // 只存在這支手機／電腦，下次自動帶入
   const from = v('st-from'), to = v('st-to');
   const rows = d.rows.filter(r => (!from || r[0] >= from) && (!to || r[0] <= to)).sort((a, b) => (a[0] + a[6]).localeCompare(b[0] + b[6]));
   const sum = rows.reduce((t, r) => t + (Number(r[10]) || 0), 0);
@@ -644,7 +635,7 @@ function stmtBox() {
     <div class="keep">
       <div class="co">${esc(co.name)}</div>
       <div class="two"><span>${co.addr ? '公司地址：' + esc(co.addr) : ''}</span><span>${co.tel ? 'TEL：' + esc(co.tel) : ''}</span></div>
-      <div class="two"><span>${co.tax ? '統一編號：' + esc(co.tax) : ''}</span><span>${co.fax ? 'FAX：' + esc(co.fax) : ''}</span></div>
+      <div class="two"><span>${co.tax ? '統一編號：' + esc(co.tax) : ''}</span><span></span></div>
       <div class="title">對帳單</div>
       <div class="two"><span>客戶名稱：${esc(cu.name)}</span><span></span></div>
       <div class="two"><span>客戶地址：${esc(cu.addr)}</span><span></span></div>
