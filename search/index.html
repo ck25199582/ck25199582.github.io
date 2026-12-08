@@ -53,14 +53,7 @@ select{height:42px}
 #stmtBox .co{text-align:center;font-size:22px;font-weight:700;margin-bottom:10px}
 #stmtBox .two{display:flex;justify-content:space-between;line-height:1.8}
 #stmtBox .title{text-align:center;font-size:20px;font-weight:700;border-top:2px solid #000;border-bottom:1px solid #000;margin:8px 0 6px;padding:4px 0;letter-spacing:6px}
-#stmtBox table{width:100%;border-collapse:collapse;margin-top:10px;border:2px solid #000}
-#stmtBox tr.title td{text-align:center;font-size:20px;font-weight:700;padding:8px;background:#f2f2f2}
-#stmtBox tr.info th{background:#f7f7f7;white-space:nowrap}
-#stmtBox table.frame{table-layout:fixed}
-#stmtBox tr.info td{text-align:left}
-#stmtBox tr.head th{border-top:2px solid #000}
-#stmtBox tr.tot.first td{border-top:2px solid #000}
-#stmtBox tr.tot td{background:#fafafa}
+#stmtBox table{width:100%;border-collapse:collapse;margin-top:6px}
 #stmtBox th,#stmtBox td{border:1px solid #000;padding:5px 6px;text-align:left}
 #stmtBox th{text-align:center;background:#f2f2f2}
 #stmtBox td.c{text-align:center}
@@ -598,13 +591,7 @@ async function renderToFile(box, kind, name, portrait) {
     let end = Math.min(canvas.height, y + pageH);
     if (end < canvas.height) { const c = cuts.filter(v => v > y + 40 && v <= end).pop(); if (c) end = c; }
     const part = document.createElement('canvas'); part.width = canvas.width; part.height = end - y;
-    const g = part.getContext('2d');
-    g.drawImage(canvas, 0, y, canvas.width, end - y, 0, 0, canvas.width, end - y);
-    const tb = box.querySelector('table');
-    if (!first && tb) {   // 接續頁補上表格上框線
-      const r = tb.getBoundingClientRect(), L = box.getBoundingClientRect().left;
-      g.fillStyle = '#000'; g.fillRect(Math.round((r.left - L) * scale), 0, Math.round(r.width * scale), Math.max(2, Math.round(scale * 1.5)));
-    }
+    part.getContext('2d').drawImage(canvas, 0, y, canvas.width, end - y, 0, 0, canvas.width, end - y);
     if (!first) pdf.addPage();
     pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, canvas.width * k, (end - y) * k);
     first = false; y = end;
@@ -649,17 +636,17 @@ function stmtBox() {
       <div class="co">${esc(co.name)}</div>
       <div class="two"><span>${co.addr ? '公司地址：' + esc(co.addr) : ''}</span><span>${co.tel ? 'TEL：' + esc(co.tel) : ''}</span></div>
       <div class="two"><span>${co.tax ? '統一編號：' + esc(co.tax) : ''}</span><span></span></div>
+      <div class="title">對帳單</div>
+      <div class="two"><span>客戶名稱：${esc(cu.name)}</span><span></span></div>
+      <div class="two"><span>客戶地址：${esc(cu.addr)}</span><span></span></div>
+      <div class="two"><span>統一編號：${esc(cu.tax)}</span><span>對帳期間：${from ? roc(from) : ''} ～ ${to ? roc(to) : ''}</span></div>
+      <div class="two"><span>聯絡電話：${esc(cu.tel)}</span><span>列帳日期：${roc(ymd(new Date()))}</span></div>
     </div>
-    <table class="frame"><colgroup><col style="width:46px"><col style="width:82px"><col style="width:92px"><col style="width:118px"><col style="width:118px"><col style="width:46px"><col style="width:72px"><col style="width:80px"><col></colgroup>
-    <tr class="title"><td colspan="9">對　帳　單</td></tr>
-    <tr class="info"><th colspan="2">客戶名稱</th><td colspan="3">${esc(cu.name)}</td><th colspan="2">對帳期間</th><td colspan="2">${from ? roc(from) : ''} ～ ${to ? roc(to) : ''}</td></tr>
-    <tr class="info"><th colspan="2">客戶地址</th><td colspan="3">${esc(cu.addr)}</td><th colspan="2">列帳日期</th><td colspan="2">${roc(ymd(new Date()))}</td></tr>
-    <tr class="info"><th colspan="2">統一編號</th><td colspan="3">${esc(cu.tax)}</td><th colspan="2">聯絡電話</th><td colspan="2">${esc(cu.tel)}</td></tr>
-    <tr class="head"><th>序號</th><th>日期</th><th>機械名稱</th><th>起點</th><th>訖點</th><th>數量</th><th>單價</th><th>總計</th><th>備註</th></tr>
-    ${rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td class="c">${roc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td><td class="c">1</td><td class="n">${money(r[10])}</td><td class="n">${money(r[10])}</td><td class="note">${esc(r[11])}</td></tr>`).join('')}
-    <tr class="tot first"><td colspan="7" class="c">金額</td><td class="n">${money(sum)}</td><td></td></tr>
+    <table><thead><tr><th>序號</th><th>日期</th><th>機械名稱</th><th>起點</th><th>訖點</th><th>數量</th><th>單價</th><th>總計</th><th>備註</th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td class="c">${roc(r[0])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td><td class="c">1</td><td class="n">${money(r[10])}</td><td class="n">${money(r[10])}</td><td class="note">${esc(r[11])}</td></tr>`).join('')}
+    <tr class="tot"><td colspan="7" class="c">金額</td><td class="n">${money(sum)}</td><td></td></tr>
     ${cu.vat ? `<tr class="tot"><td colspan="7" class="c">營業稅率5%</td><td class="n">${money(tax)}</td><td></td></tr>` : ''}
-    <tr class="tot"><td colspan="7" class="c">總金額</td><td class="n"><b>${money(sum + tax)}</b></td><td></td></tr></table>`;
+    <tr class="tot"><td colspan="7" class="c">總金額</td><td class="n"><b>${money(sum + tax)}</b></td><td></td></tr></tbody></table>`;
   return { box, name: `statement_${ymd(new Date()).replace(/-/g, '')}` };
 }
 async function exportStmt(kind) {
