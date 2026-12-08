@@ -37,6 +37,13 @@ select{height:42px}
 .row.exp .btn{padding:7px 14px;font-size:14px}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 .sheet.hidden{display:none}
+#pv{position:fixed;inset:0;z-index:60;background:#374151;display:flex;flex-direction:column}
+#pv.hidden{display:none}
+#pv .pv-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px calc(10px);padding-top:calc(10px + env(safe-area-inset-top));background:#fff;font-size:17px}
+#pv .pv-bar span{display:flex;gap:8px}
+#pv .pv-bar .btn{width:auto;padding:8px 14px}
+#pv .pv-body{flex:1;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch}
+#pv img{display:block;width:100%;max-width:900px;margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}
 .sheet-in{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 @media(min-width:600px){.sheet{align-items:center}.sheet-in{border-radius:14px}}
 .sheet-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:17px}
@@ -269,6 +276,10 @@ table.bill td+td{padding-left:8px;white-space:nowrap}
     <p class="muted small">客戶地址、統編會記在這支手機或這台電腦，下次自動帶入。</p>
     <div class="row"><button class="btn" id="st-pdf">輸出 PDF</button><button class="btn sec" id="st-jpg">輸出 JPG</button></div>
   </div>
+</div>
+<div id="pv" class="hidden" role="dialog" aria-label="JPG 預覽">
+  <div class="pv-bar"><b>預覽</b><span><button class="btn" id="pv-save">儲存／分享</button><button class="btn sec" id="pv-close">關閉</button></span></div>
+  <div class="pv-body"><img id="pv-img" alt="預覽圖"></div>
 </div>
 <div id="loading"><div>讀取中…</div></div>
 
@@ -703,7 +714,7 @@ async function renderToFile(box, kind, name, portrait) {
   const canvas = await html2canvas(box, { scale, backgroundColor: '#ffffff', logging: false });
   if (kind === 'jpg') {
     const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.92));
-    return await saveBlob(blob, name + '.jpg');
+    return showPreview(blob, name + '.jpg'); // 先預覽，看過再存
   }
   const land = !portrait && (w > h * 0.9 || w > 900);
   const pdf = new jspdf.jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
@@ -724,6 +735,19 @@ async function renderToFile(box, kind, name, portrait) {
   }
   await saveBlob(pdf.output('blob'), name + '.pdf');
 }
+
+// JPG 預覽：看過再按「儲存／分享」
+let pvFile = null;
+function showPreview(blob, name) {
+  const img = $('#pv-img');
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(blob);
+  pvFile = { blob, name };
+  $('#pv .pv-body').scrollTop = 0;
+  $('#pv').classList.remove('hidden');
+}
+$('#pv-close').onclick = () => { $('#pv').classList.add('hidden'); pvFile = null; };
+$('#pv-save').onclick = () => { if (pvFile) saveBlob(pvFile.blob, pvFile.name); };
 
 /* 一鍵對帳單：照「正國對帳範本」的格式，用目前查到的車趟產生 */
 const roc = d => { const [y, m, dd] = d.split('-'); return `${+y - 1911}/${m}/${dd}`; };
