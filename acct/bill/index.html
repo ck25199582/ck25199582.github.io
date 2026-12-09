@@ -156,7 +156,7 @@ a.btn{text-decoration:none;display:inline-block}
       <div class="qbox"><input id="q" placeholder="全部客戶" autocomplete="off"><button id="qClear" class="hidden" aria-label="清除">✕</button></div>
     </div>
     <div id="out"></div>
-    <p class="foot" id="updated">資料來源：雲端硬碟「正國交通公司帳單」裡的公司帳單、新竹帳單、竹北帳單（一個客戶一個 Excel 檔，每月一張工作表）。電腦上存檔、雲端硬碟同步後就查得到。</p>
+    <p class="foot" id="updated">資料來源：雲端硬碟「正國交通公司帳單」裡的公司帳單、新竹帳單、竹北帳單（一個客戶一個 Excel 檔，每月一張工作表），以及「正昌交通+正國機械散戶」（散戶不分年度，工作表名稱是年月）。電腦上存檔、雲端硬碟同步後就查得到。</p>
   </main>
 </section>
 <div id="loading"><div>讀取中…</div></div>
@@ -192,7 +192,7 @@ function setHash() {
   const p = new URLSearchParams();
   if (LIST) p.set('y', LIST.year);
   if (SEL) p.set('id', SEL.id);
-  if (BILL && BILL.month) p.set('m', BILL.month);
+  if (BILL && BILL.sheet) p.set('m', BILL.sheet);
   history.replaceState(null, '', '#' + p.toString());
 }
 
@@ -220,10 +220,11 @@ function renderList() {
   const q = $('#q').value.trim().toUpperCase();
   $('#qClear').classList.toggle('hidden', !q);
   const list = LIST.files.filter(f => (!CAT || f.cat === CAT) && (!q || (f.code + f.name + f.file).toUpperCase().includes(q)));
-  let h = `<div class="hd"><b>${LIST.year} 年度帳單 ${list.length} 家</b><span>點客戶看每個月的帳單</span></div>`;
+  const nr = list.filter(f => f.cat !== 'sr').length, ns = list.length - nr;
+  let h = `<div class="hd"><b>${CAT === 'sr' ? `散戶 ${ns} 家` : `${LIST.year} 年度帳單 ${nr} 家${ns ? `、散戶 ${ns} 家` : ''}`}</b><span>點客戶看每個月的帳單</span></div>`;
   if (!list.length) h += `<p class="msg">${q ? '找不到這個客戶，換個寫法試試（名稱的一部分或編號）' : '這個年度沒有帳單檔'}</p>`;
   h += '<div class="list">' + list.map(f => `<button class="cl" data-id="${esc(f.id)}"><div class="nm">${f.code ? `<small class="cd">${esc(f.code)}</small>` : ''}<b>${esc(f.name)}</b>
-    <span>${esc(catName(f.cat))}帳單・${esc(f.file)}</span></div><div class="r"><span>${new Date(f.mod).toLocaleDateString('zh-TW')} 更新</span></div></button>`).join('') + '</div>';
+    <span>${f.cat === 'sr' ? `散戶・${esc(f.co || '')}` : `${esc(catName(f.cat))}帳單・${esc(f.file)}`}</span></div><div class="r"><span>${new Date(f.mod).toLocaleDateString('zh-TW')} 更新</span></div></button>`).join('') + '</div>';
   $('#out').innerHTML = h;
 }
 
@@ -231,7 +232,7 @@ async function openBill(f, month) {
   SEL = f; const my = ++seq;
   $('#loading div').textContent = '打開帳單…（第一次要幾秒）';
   let b;
-  try { b = await api('billSheet', { id: f.id, month: month || '' }); }
+  try { b = await api('billSheet', { id: f.id, month: month || '', year: LIST.year }); }
   catch (e) { $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
   finally { $('#loading div').textContent = '讀取中…'; }
   if (my !== seq) return;
@@ -242,8 +243,8 @@ async function openBill(f, month) {
 function renderBill() {
   const f = SEL, b = BILL;
   let h = `<div class="row exp"><button class="btn sec" id="back">‹ 客戶清單</button><a class="btn sec" href="${esc(b.url)}" target="_blank" rel="noopener">開啟原檔</a></div>`;
-  h += `<div class="hd"><b>${f.code ? `<span class="muted">${esc(f.code)}</span> ` : ''}${esc(f.name)}・${LIST.year} 年 ${b.month ? b.month + ' 月' : esc(b.sheet)}</b><span>${esc(catName(f.cat))}帳單</span></div>`;
-  h += `<div class="sorts">月份：${b.sheets.map(s => `<button class="chip${s.name === b.sheet ? ' on' : ''}" data-m="${s.month || esc(s.name)}">${s.month ? s.month + '月' : esc(s.name)}</button>`).join('')}</div>`;
+  h += `<div class="hd"><b>${f.code ? `<span class="muted">${esc(f.code)}</span> ` : ''}${esc(f.name)}・${b.year || (f.cat === 'sr' ? '' : LIST.year)}${b.year || f.cat !== 'sr' ? ' 年 ' : ''}${b.month ? b.month + ' 月' : esc(b.sheet)}</b><span>${f.cat === 'sr' ? '散戶・' + esc(f.co || '') : esc(catName(f.cat)) + '帳單'}</span></div>`;
+  h += `<div class="sorts">月份：${b.sheets.map(s => `<button class="chip${s.name === b.sheet ? ' on' : ''}" data-m="${esc(s.name)}">${s.year ? `${s.year}/${s.month}` : s.month ? s.month + '月' : esc(s.name)}</button>`).join('')}</div>`;
   h += RAW ? `<div class="paper">${sheetTable(b)}</div>` : billView(b);
   h += `<p class="muted" style="text-align:center;font-size:13px"><button class="chip" id="raw">${RAW ? '看整理過的' : '看原本的表格'}</button></p>`;
   $('#out').innerHTML = h;
@@ -253,15 +254,19 @@ let RAW = false;
 /* 整理過的帳單：上面是客戶資料，中間一筆一列，下面是合計 */
 function billView(b) {
   const v = b.values.map(r => r.map(x => String(x ?? '').trim()));
-  const hi = v.findIndex(r => r.includes('序號') || (r.includes('日期') && r.filter(Boolean).length >= 3));
+  const hn = x => x.split('\n')[0].replace(/\s+/g, '');
+  const hi = v.findIndex(r => r.filter(Boolean).length >= 3 && r.some(x => /^(序號|編號|日期)$/.test(hn(x))));
   if (hi < 0) return `<div class="paper">${sheetTable(b)}</div>`;
-  const H = v[hi], col = re => H.findIndex(x => re.test(x));
-  const ci = { no: col(/^序號$/), date: col(/日期/), amt: col(/^(總計|小計|金額|合計)$/) };
+  const H = v[hi].map(hn), col = re => H.findIndex(x => re.test(x));
+  const ci = { no: col(/^(序號|編號)$/), date: col(/日期/), amt: col(/^(總計|小計|金額|合計)$/) };
   const num = s => /^-?[\d,]+(\.\d+)?$/.test(s);
   // 表頭資料：「客戶名稱：」後面的格子
   const info = [];
   v.slice(0, hi).forEach(r => {
-    for (let j = 0; j < r.length; j++) if (/[:：]$/.test(r[j])) { const val = r.slice(j + 1).find(Boolean); const lb = r[j].replace(/[:：]$/, ''); if (val && !/公司地址|統一編號|TEL|FAX/.test(lb) && !/[:：]$/.test(val)) info.push([lb, val]); }
+    for (let j = 0; j < r.length; j++) {
+      const one = r[j].match(/^([^:：]{2,6})[:：]\s*(.+)$/);
+      if (one && !/公司地址|統一編號|TEL|FAX/.test(one[1])) { info.push([one[1], one[2]]); continue; }
+      if (!/[:：]$/.test(r[j])) continue; const val = r.slice(j + 1).find(Boolean); const lb = r[j].replace(/[:：]$/, ''); if (val && !/公司地址|統一編號|TEL|FAX/.test(lb) && !/[:：]$/.test(val)) info.push([lb, val]); }
   });
   const items = [], tots = [];
   for (let i = hi + 1; i < v.length; i++) {
@@ -278,7 +283,7 @@ function billView(b) {
   h += `<div class="bh"><b>${items.length} 筆</b><span>${H.filter((x, j) => x && j !== ci.no && j !== ci.amt && j !== ci.date).map(esc).join('・')}</span></div>`;
   h += items.map(r => {
     const rest = r.map((x, j) => j === ci.no || j === ci.date || j === ci.amt ? '' : x).filter(Boolean);
-    return `<div class="bl2"><span class="d">${esc(r[ci.date] || '')}</span><span class="t">${esc(rest[0] || '')}<small>${esc(rest.slice(1).join('・'))}</small></span><b>${ci.amt >= 0 ? money(r[ci.amt]) : ''}</b></div>`;
+    return `<div class="bl2">${ci.date >= 0 ? `<span class="d">${esc(r[ci.date] || '')}</span>` : ''}<span class="t">${esc(rest[0] || '')}<small>${esc(rest.slice(1).join('・'))}</small></span><b>${ci.amt >= 0 ? money(r[ci.amt]) : ''}</b></div>`;
   }).join('');
   if (!items.length) h += '<p class="msg">這個月沒有帳</p>';
   if (tots.length) h += '<div class="bt">' + tots.map(([a, c]) => `<div${/總/.test(a) ? ' class="big"' : ''}><span>${esc(a)}</span><b>${money(c)}</b></div>`).join('') + '</div>';
