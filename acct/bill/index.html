@@ -133,6 +133,12 @@ a.btn{text-decoration:none;display:inline-block}
 .bl2 .d{flex:none;width:72px;color:var(--muted);font-size:13px}
 .bl2 .t{flex:1;min-width:0}.bl2 .t small{display:block;color:var(--muted);font-size:12px}
 .bl2 b{white-space:nowrap}
+.bg{display:grid;grid-template-columns:42px minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr) auto;column-gap:8px;font-size:14px}
+.bg>span{padding:7px 0;border-bottom:1px dashed var(--line);overflow-wrap:anywhere}
+.bg>span.n{text-align:right;font-weight:700;white-space:nowrap}
+.bg>span.h{color:var(--muted);font-size:12px;padding:8px 0 5px;border-bottom:1px solid var(--line)}
+.bg>span.d{color:var(--muted)}
+.bg>small{grid-column:2/-1;color:var(--muted);font-size:12px;margin:-4px 0 2px;padding-bottom:5px;border-bottom:1px dashed var(--line)}
 .bt{padding-top:8px}.bt div{display:flex;justify-content:space-between;padding:3px 0;font-size:15px}.bt div.big{font-size:18px;font-weight:700;color:var(--pri);border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
 .pdfv{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;overflow:hidden}
 .pdfv canvas{display:block;margin:0 auto 6px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
@@ -399,7 +405,8 @@ function billView(b) {
   const hi = v.findIndex(r => r.filter(Boolean).length >= 3 && r.some(x => /^(序號|編號|日期)$/.test(hn(x))));
   if (hi < 0) return `<div class="paper">${sheetTable(b)}</div>`;
   const H = v[hi].map(hn), col = re => H.findIndex(x => re.test(x));
-  const ci = { no: col(/^(序號|編號)$/), date: col(/日期/), amt: col(/^(總計|小計|金額|合計)$/) };
+  const ci = { no: col(/^(序號|編號)$/), date: col(/日期/), amt: col(/^(總計|小計|金額|合計)$/),
+    car: col(/車型|機械名稱|機具|機型|品名/), skip: H.map((x, j) => /^(數量|單價)/.test(x) ? j : -1).filter(j => j >= 0), from: col(/^起點/), to: col(/^[迄訖]點/), note: col(/^備註/) };
   const num = s => /^-?[\d,]+(\.\d+)?$/.test(s);
   // 表頭資料：「客戶名稱：」後面的格子
   const info = [];
@@ -421,11 +428,18 @@ function billView(b) {
   const money = s => esc(s);
   let h = '<div class="bv">';
   if (info.length) h += '<div class="bi">' + info.map(([a, c]) => `<div><i>${esc(a)}</i>${esc(c)}</div>`).join('') + '</div>';
-  h += `<div class="bh"><b>${items.length} 筆</b><span>${H.filter((x, j) => x && j !== ci.no && j !== ci.amt && j !== ci.date).map(esc).join('・')}</span></div>`;
+  if (ci.date >= 0 && ci.from >= 0 && ci.to >= 0) {
+    // 條列：日期、車型、起點、迄點、金額
+    h += `<div class="bh"><b>${items.length} 筆</b></div><div class="bg">` + ['日期', '車型', '起點', '迄點', '金額'].map((t, j) => `<span class="h${j === 4 ? ' n' : ''}">${t}</span>`).join('');
+    h += items.map(r => `<span class="d">${esc(String(r[ci.date]).replace(/^\d{2,4}[\/.-](\d{1,2}[\/.-]\d{1,2})$/, '$1'))}</span><span>${esc(r[ci.car] || '')}</span><span>${esc(r[ci.from])}</span><span>${esc(r[ci.to])}</span><span class="n">${ci.amt >= 0 ? money(r[ci.amt]) : ''}</span>`
+      + (ci.note >= 0 && r[ci.note] ? `<small>${esc(r[ci.note])}</small>` : '')).join('') + '</div>';
+  } else {
+  h += `<div class="bh"><b>${items.length} 筆</b><span>${H.filter((x, j) => x && j !== ci.no && j !== ci.amt && j !== ci.date && !ci.skip.includes(j)).map(esc).join('・')}</span></div>`;
   h += items.map(r => {
-    const rest = r.map((x, j) => j === ci.no || j === ci.date || j === ci.amt ? '' : x).filter(Boolean);
+    const rest = r.map((x, j) => j === ci.no || j === ci.date || j === ci.amt || ci.skip.includes(j) || !H[j] ? '' : x).filter(Boolean);
     return `<div class="bl2">${ci.date >= 0 ? `<span class="d">${esc(r[ci.date] || '')}</span>` : ''}<span class="t">${esc(rest[0] || '')}<small>${esc(rest.slice(1).join('・'))}</small></span><b>${ci.amt >= 0 ? money(r[ci.amt]) : ''}</b></div>`;
   }).join('');
+  }
   if (!items.length) h += '<p class="msg">這個月沒有帳</p>';
   if (tots.length) h += '<div class="bt">' + tots.map(([a, c]) => `<div${/總/.test(a) ? ' class="big"' : ''}><span>${esc(a)}</span><b>${money(c)}</b></div>`).join('') + '</div>';
   return h + '</div>';
