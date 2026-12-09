@@ -162,7 +162,7 @@ a.btn{text-decoration:none;display:inline-block}
       <div class="qbox"><input id="q" placeholder="客戶名稱或編號" autocomplete="off"><button id="qClear" class="hidden" aria-label="清除">✕</button></div>
     </div>
     <div id="out"></div>
-    <p class="foot" id="updated">資料來源：雲端硬碟「正國交通公司帳單」裡的公司帳單、新竹帳單、竹北帳單（一個客戶一個 Excel 檔，每月一張工作表），以及「正昌交通+正國機械散戶」（散戶不分年度，工作表名稱是年月）。電腦上存檔、雲端硬碟同步後就查得到。</p>
+    <p class="foot" id="updated">資料來源：雲端硬碟「正國交通公司帳單」裡的公司帳單、新竹帳單、竹北帳單（一個客戶一個 Excel 檔，每月一張工作表），以及「正昌交通+正國機械散戶」（散戶照檔案最後更新的年月歸到年度、月份）。電腦上存檔、雲端硬碟同步後就查得到。</p>
   </main>
 </section>
 <div id="loading"><div>讀取中…</div></div>
@@ -239,17 +239,20 @@ function drawMonths() {
   $('#mo').innerHTML = '<option value="">不指定（最新）</option>' + Array.from({ length: 12 }, (_, i) => String(i + 1)).map(m => `<option value="${m}"${m === MON ? ' selected' : ''}>${m} 月</option>`).join('');
 }
 const catName = k => (LIST.cats.find(c => c.key === k) || {}).name || '';
+/* 散戶檔不分年度：照檔案最後更新時間歸到年度、月份 */
+const twDate = t => { const d = new Date(t + 8 * 3600e3); return { y: String(d.getUTCFullYear() - 1911), m: String(d.getUTCMonth() + 1) }; };
+const srIn = f => { if (f.cat !== 'sr') return true; const d = twDate(f.mod); return d.y === LIST.year && (!MON || d.m === MON); };
 function renderList() {
   SEL = null; BILL = null; setHash();
   const q = $('#q').value.trim().toUpperCase();
   $('#qClear').classList.toggle('hidden', !q);
   if (!q) { $('#out').innerHTML = `<p class="msg">打客戶名稱或編號，就會列出符合的客戶${MON ? `，點了直接看 ${LIST.year} 年 ${MON} 月的帳單` : ''}</p>`; return; }
-  const list = LIST.files.filter(f => (f.code + f.name + f.file).toUpperCase().includes(q));
+  const list = LIST.files.filter(f => (f.code + f.name + f.file).toUpperCase().includes(q) && srIn(f));
   const nr = list.filter(f => f.cat !== 'sr').length, ns = list.length - nr;
-  let h = `<div class="hd"><b>${LIST.year} 年度帳單 ${nr} 家${ns ? `、散戶 ${ns} 家` : ''}</b><span>點客戶看${MON ? ` ${MON} 月` : '帳單'}</span></div>`;
-  if (!list.length) h += `<p class="msg">${q ? '找不到這個客戶，換個寫法試試（名稱的一部分或編號）' : '這個年度沒有帳單檔'}</p>`;
+  let h = `<div class="hd"><b>${LIST.year} 年${MON ? ` ${MON} 月` : '度'}${[nr || !ns ? `帳單 ${nr} 家` : '', ns ? `散戶 ${ns} 家` : ''].filter(Boolean).join('、')}</b><span>點客戶看${MON ? ` ${MON} 月` : '帳單'}</span></div>`;
+  if (!list.length) h += `<p class="msg">${q ? `找不到這個客戶，換個寫法試試（名稱的一部分或編號）。散戶是照最後更新的${MON ? '年月' : '年度'}列出來的` : '這個年度沒有帳單檔'}</p>`;
   h += '<div class="list">' + list.map(f => `<button class="cl" data-id="${esc(f.id)}"><div class="nm">${f.code ? `<small class="cd">${esc(f.code)}</small>` : ''}<b>${esc(f.name)}</b>
-    <span>${f.cat === 'sr' ? `散戶・${esc(f.co || '')}` : `${esc(catName(f.cat))}帳單・${esc(f.file)}`}</span></div><div class="r"><span>${new Date(f.mod).toLocaleDateString('zh-TW')} 更新</span></div></button>`).join('') + '</div>';
+    <span>${f.cat === 'sr' ? `散戶・${esc(f.co || '')}` : `${esc(catName(f.cat))}帳單・${esc(f.file)}`}</span></div><div class="r"><span>${(d => `${d.y}/${d.m}/${new Date(f.mod + 8 * 3600e3).getUTCDate()}`)(twDate(f.mod))} 更新</span></div></button>`).join('') + '</div>';
   $('#out').innerHTML = h;
 }
 
