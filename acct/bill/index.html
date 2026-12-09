@@ -138,7 +138,8 @@ a.btn{text-decoration:none;display:inline-block}
 .bg>span.n{text-align:right;font-weight:700;white-space:nowrap}
 .bg>span.h{color:var(--muted);font-size:12px;padding:8px 0 5px;border-bottom:1px solid var(--line)}
 .bg>span.d{color:var(--muted)}
-.bg>small{grid-column:2/-1;color:var(--muted);font-size:12px;margin:-4px 0 2px;padding-bottom:5px;border-bottom:1px dashed var(--line)}
+.bg>span.nb{border-bottom:0;padding-bottom:2px}
+.bg>small{grid-column:1/-1;padding:0 0 7px 50px;color:#8a5a00;font-size:13px;border-bottom:1px dashed var(--line)}
 .bt{padding-top:8px}.bt div{display:flex;justify-content:space-between;padding:3px 0;font-size:15px}.bt div.big{font-size:18px;font-weight:700;color:var(--pri);border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
 .pdfv{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;overflow:hidden}
 .pdfv canvas{display:block;margin:0 auto 6px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
@@ -431,8 +432,11 @@ function billView(b) {
   if (ci.date >= 0 && ci.from >= 0 && ci.to >= 0) {
     // 條列：日期、車型、起點、迄點、金額
     h += `<div class="bh"><b>${items.length} 筆</b></div><div class="bg">` + ['日期', '車型', '起點', '迄點', '金額'].map((t, j) => `<span class="h${j === 4 ? ' n' : ''}">${t}</span>`).join('');
-    h += items.map(r => `<span class="d">${esc(String(r[ci.date]).replace(/^\d{2,4}[\/.-](\d{1,2}[\/.-]\d{1,2})$/, '$1'))}</span><span>${esc(r[ci.car] || '')}</span><span>${esc(r[ci.from])}</span><span>${esc(r[ci.to])}</span><span class="n">${ci.amt >= 0 ? money(r[ci.amt]) : ''}</span>`
-      + (ci.note >= 0 && r[ci.note] ? `<small>${esc(r[ci.note])}</small>` : '')).join('') + '</div>';
+    h += items.map(r => {
+      const nt = ci.note >= 0 && r[ci.note] ? r[ci.note] : '', c = nt ? ' nb' : '';
+      return `<span class="d${c}">${esc(String(r[ci.date]).replace(/^\d{2,4}[\/.-](\d{1,2}[\/.-]\d{1,2})$/, '$1'))}</span><span class="${c}">${esc(r[ci.car] || '')}</span><span class="${c}">${esc(r[ci.from])}</span><span class="${c}">${esc(r[ci.to])}</span><span class="n${c}">${ci.amt >= 0 ? money(r[ci.amt]) : ''}</span>`
+        + (nt ? `<small>備註：${esc(nt)}</small>` : '');
+    }).join('') + '</div>';
   } else {
   h += `<div class="bh"><b>${items.length} 筆</b><span>${H.filter((x, j) => x && j !== ci.no && j !== ci.amt && j !== ci.date && !ci.skip.includes(j)).map(esc).join('・')}</span></div>`;
   h += items.map(r => {
