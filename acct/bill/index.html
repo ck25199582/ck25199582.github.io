@@ -128,6 +128,8 @@ a.btn{text-decoration:none;display:inline-block}
 .bl2 .t{flex:1;min-width:0}.bl2 .t small{display:block;color:var(--muted);font-size:12px}
 .bl2 b{white-space:nowrap}
 .bt{padding-top:8px}.bt div{display:flex;justify-content:space-between;padding:3px 0;font-size:15px}.bt div.big{font-size:18px;font-weight:700;color:var(--pri);border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.pdfv{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;overflow:hidden}
+.pdfv canvas{display:block;margin:0 auto 6px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
 </style>
 </head>
 <body>
@@ -232,7 +234,7 @@ async function openBill(f, month) {
   SEL = f; const my = ++seq;
   $('#loading div').textContent = '打開帳單…（第一次要幾秒）';
   let b;
-  try { b = await api('billSheet', { id: f.id, month: month || '', year: LIST.year }); }
+  try { b = await api('billSheet', { id: f.id, month: month || '', year: LIST.year, pdf: VIEW === 'pdf' }); }
   catch (e) { $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
   finally { $('#loading div').textContent = '讀取中…'; }
   if (my !== seq) return;
@@ -245,12 +247,43 @@ function renderBill() {
   let h = `<div class="row exp"><button class="btn sec" id="back">‹ 客戶清單</button><a class="btn sec" href="${esc(b.url)}" target="_blank" rel="noopener">開啟原檔</a></div>`;
   h += `<div class="hd"><b>${f.code ? `<span class="muted">${esc(f.code)}</span> ` : ''}${esc(f.name)}・${b.year || (f.cat === 'sr' ? '' : LIST.year)}${b.year || f.cat !== 'sr' ? ' 年 ' : ''}${b.month ? b.month + ' 月' : esc(b.sheet)}</b><span>${f.cat === 'sr' ? '散戶・' + esc(f.co || '') : esc(catName(f.cat)) + '帳單'}</span></div>`;
   h += `<div class="sorts">月份：${b.sheets.map(s => `<button class="chip${s.name === b.sheet ? ' on' : ''}" data-m="${esc(s.name)}">${s.year ? `${s.year}/${s.month}` : s.month ? s.month + '月' : esc(s.name)}</button>`).join('')}</div>`;
-  h += RAW ? `<div class="paper">${sheetTable(b)}</div>` : billView(b);
-  h += `<p class="muted" style="text-align:center;font-size:13px"><button class="chip" id="raw">${RAW ? '看整理過的' : '看原本的表格'}</button></p>`;
+  h += `<div class="sorts">顯示：<button class="chip${VIEW === 'pdf' ? ' on' : ''}" data-v="pdf">帳單格式</button><button class="chip${VIEW === 'tidy' ? ' on' : ''}" data-v="tidy">手機整理</button>${b.pdf ? '<button class="chip" id="dl">下載 PDF</button>' : ''}</div>`;
+  h += VIEW === 'pdf' && b.pdf ? '<div class="pdfv" id="pdfv"><p class="msg">帳單載入中…</p></div>' : billView(b);
   $('#out').innerHTML = h;
+  if (VIEW === 'pdf' && b.pdf) drawPdf(b.pdf);
 }
 
-let RAW = false;
+let VIEW = store.get('bill_view') || 'pdf';
+const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const loadJs = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => no(new Error('載入失敗，請檢查網路')); document.head.appendChild(t); });
+/* 帳單格式：把後台照 Excel 版面轉出的 PDF 畫在畫面上 */
+async function drawPdf(b64) {
+  const box = $('#pdfv');
+  try {
+    await loadJs('/search/vendor/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = '/search/vendor/pdf.worker.min.js';
+    const doc = await pdfjsLib.getDocument({ data: b64bytes(b64) }).promise;
+    if (!document.body.contains(box)) return;
+    box.innerHTML = '';
+    const w = box.clientWidth - 12, dpr = Math.min(3, window.devicePixelRatio || 1);
+    for (let i = 1; i <= doc.numPages; i++) {
+      const pg = await doc.getPage(i), vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: w / vp0.width * dpr });
+      const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; cv.style.width = '100%';
+      box.appendChild(cv);
+      await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    }
+  } catch (e) { box.innerHTML = `<p class="msg err">帳單顯示失敗：${esc(e.message)}</p>`; }
+}
+async function downloadPdf() {
+  const blob = new Blob([b64bytes(BILL.pdf)], { type: 'application/pdf' });
+  const name = `bill_${SEL.code || ''}_${BILL.year || LIST.year}${String(BILL.month || '').padStart(2, '0')}.pdf`;
+  const file = new File([blob], name, { type: 'application/pdf' });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: '帳單' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
 /* 整理過的帳單：上面是客戶資料，中間一筆一列，下面是合計 */
 function billView(b) {
   const v = b.values.map(r => r.map(x => String(x ?? '').trim()));
@@ -328,7 +361,9 @@ $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(rend
 $('#qClear').onclick = () => { $('#q').value = ''; renderList(); };
 $('#out').addEventListener('click', e => {
   if (e.target.closest('#back')) return renderList();
-  if (e.target.closest('#raw')) { RAW = !RAW; return renderBill(); }
+  if (e.target.closest('#dl')) return downloadPdf();
+  const vv = e.target.closest('[data-v]');
+  if (vv) { VIEW = vv.dataset.v; store.set('bill_view', VIEW); if (VIEW === 'pdf' && !BILL.pdf) return openBill(SEL, BILL.sheet); return renderBill(); }
   const m = e.target.closest('[data-m]'); if (m) return openBill(SEL, m.dataset.m);
   const c = e.target.closest('.cl[data-id]'); if (c) openBill(LIST.files.find(x => x.id === c.dataset.id));
 });
