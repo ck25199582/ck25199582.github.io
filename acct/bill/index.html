@@ -128,6 +128,8 @@ a.btn{text-decoration:none;display:inline-block}
 .bl2 .t{flex:1;min-width:0}.bl2 .t small{display:block;color:var(--muted);font-size:12px}
 .bl2 b{white-space:nowrap}
 .bt{padding-top:8px}.bt div{display:flex;justify-content:space-between;padding:3px 0;font-size:15px}.bt div.big{font-size:18px;font-weight:700;color:var(--pri);border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.pdfv{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px;overflow:hidden}
+.pdfv canvas{display:block;margin:0 auto 6px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
 </style>
 </head>
 <body>
@@ -151,12 +153,13 @@ a.btn{text-decoration:none;display:inline-block}
     <div class="card">
       <label>年度</label>
       <div class="quick" id="yr-chips" style="margin-top:4px"></div>
-      <div class="quick" id="cat-chips"></div>
+      <label style="margin-top:12px">月份</label>
+      <div class="quick" id="mo-chips" style="margin-top:4px"></div>
       <label for="q" style="margin-top:12px">客戶（名稱或編號，例：雄威、070）</label>
-      <div class="qbox"><input id="q" placeholder="全部客戶" autocomplete="off"><button id="qClear" class="hidden" aria-label="清除">✕</button></div>
+      <div class="qbox"><input id="q" placeholder="客戶名稱或編號" autocomplete="off"><button id="qClear" class="hidden" aria-label="清除">✕</button></div>
     </div>
     <div id="out"></div>
-    <p class="foot" id="updated">資料來源：雲端硬碟「正國交通公司帳單」裡的公司帳單、新竹帳單、竹北帳單（一個客戶一個 Excel 檔，每月一張工作表）。電腦上存檔、雲端硬碟同步後就查得到。</p>
+    <p class="foot" id="updated">資料來源：雲端硬碟「正國交通公司帳單」裡的公司帳單、新竹帳單、竹北帳單（一個客戶一個 Excel 檔，每月一張工作表），以及「正昌交通+正國機械散戶」（散戶不分年度，工作表名稱是年月）。電腦上存檔、雲端硬碟同步後就查得到。</p>
   </main>
 </section>
 <div id="loading"><div>讀取中…</div></div>
@@ -171,7 +174,7 @@ const store = {
 };
 let PW = store.get('ds_pw') || store.get('wt_pw') || '';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let LIST = null, CAT = store.get('bill_cat') || '', SEL = null, BILL = null, seq = 0;
+let LIST = null, CAT = '', MON = '', SEL = null, BILL = null, seq = 0;
 
 async function api(action, payload = {}, quiet) {
   if (!quiet) $('#loading').style.display = 'flex';
@@ -192,14 +195,14 @@ function setHash() {
   const p = new URLSearchParams();
   if (LIST) p.set('y', LIST.year);
   if (SEL) p.set('id', SEL.id);
-  if (BILL && BILL.month) p.set('m', BILL.month);
+  if (BILL && BILL.sheet) p.set('m', BILL.sheet);
   history.replaceState(null, '', '#' + p.toString());
 }
 
 async function loadYear(y) {
   LIST = await api('billList', { year: y });
   $('#yr-chips').innerHTML = LIST.years.slice(0, 8).map(v => `<button class="chip${v === LIST.year ? ' on' : ''}" data-y="${v}">${v} 年</button>`).join('');
-  $('#cat-chips').innerHTML = [['', '全部'], ...LIST.cats.map(c => [c.key, c.name])].map(([k, t]) => `<button class="chip${k === CAT ? ' on' : ''}" data-c="${k}">${t}</button>`).join('');
+  drawMonths();
 }
 async function start() {
   if (!PW) return show('login');
@@ -214,16 +217,21 @@ async function start() {
   renderList();
 }
 
+function drawMonths() {
+  $('#mo-chips').innerHTML = Array.from({ length: 12 }, (_, i) => String(i + 1)).map(m => `<button class="chip${m === MON ? ' on' : ''}" data-mo="${m}">${m}月</button>`).join('');
+}
 const catName = k => (LIST.cats.find(c => c.key === k) || {}).name || '';
 function renderList() {
   SEL = null; BILL = null; setHash();
   const q = $('#q').value.trim().toUpperCase();
   $('#qClear').classList.toggle('hidden', !q);
-  const list = LIST.files.filter(f => (!CAT || f.cat === CAT) && (!q || (f.code + f.name + f.file).toUpperCase().includes(q)));
-  let h = `<div class="hd"><b>${LIST.year} 年度帳單 ${list.length} 家</b><span>點客戶看每個月的帳單</span></div>`;
+  if (!q) { $('#out').innerHTML = `<p class="msg">打客戶名稱或編號，就會列出符合的客戶${MON ? `，點了直接看 ${LIST.year} 年 ${MON} 月的帳單` : ''}</p>`; return; }
+  const list = LIST.files.filter(f => (f.code + f.name + f.file).toUpperCase().includes(q));
+  const nr = list.filter(f => f.cat !== 'sr').length, ns = list.length - nr;
+  let h = `<div class="hd"><b>${LIST.year} 年度帳單 ${nr} 家${ns ? `、散戶 ${ns} 家` : ''}</b><span>點客戶看${MON ? ` ${MON} 月` : '帳單'}</span></div>`;
   if (!list.length) h += `<p class="msg">${q ? '找不到這個客戶，換個寫法試試（名稱的一部分或編號）' : '這個年度沒有帳單檔'}</p>`;
   h += '<div class="list">' + list.map(f => `<button class="cl" data-id="${esc(f.id)}"><div class="nm">${f.code ? `<small class="cd">${esc(f.code)}</small>` : ''}<b>${esc(f.name)}</b>
-    <span>${esc(catName(f.cat))}帳單・${esc(f.file)}</span></div><div class="r"><span>${new Date(f.mod).toLocaleDateString('zh-TW')} 更新</span></div></button>`).join('') + '</div>';
+    <span>${f.cat === 'sr' ? `散戶・${esc(f.co || '')}` : `${esc(catName(f.cat))}帳單・${esc(f.file)}`}</span></div><div class="r"><span>${new Date(f.mod).toLocaleDateString('zh-TW')} 更新</span></div></button>`).join('') + '</div>';
   $('#out').innerHTML = h;
 }
 
@@ -231,7 +239,7 @@ async function openBill(f, month) {
   SEL = f; const my = ++seq;
   $('#loading div').textContent = '打開帳單…（第一次要幾秒）';
   let b;
-  try { b = await api('billSheet', { id: f.id, month: month || '' }); }
+  try { b = await api('billSheet', { id: f.id, month: month || '', year: LIST.year, pdf: VIEW === 'pdf' }); }
   catch (e) { $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
   finally { $('#loading div').textContent = '讀取中…'; }
   if (my !== seq) return;
@@ -242,26 +250,61 @@ async function openBill(f, month) {
 function renderBill() {
   const f = SEL, b = BILL;
   let h = `<div class="row exp"><button class="btn sec" id="back">‹ 客戶清單</button><a class="btn sec" href="${esc(b.url)}" target="_blank" rel="noopener">開啟原檔</a></div>`;
-  h += `<div class="hd"><b>${f.code ? `<span class="muted">${esc(f.code)}</span> ` : ''}${esc(f.name)}・${LIST.year} 年 ${b.month ? b.month + ' 月' : esc(b.sheet)}</b><span>${esc(catName(f.cat))}帳單</span></div>`;
-  h += `<div class="sorts">月份：${b.sheets.map(s => `<button class="chip${s.name === b.sheet ? ' on' : ''}" data-m="${s.month || esc(s.name)}">${s.month ? s.month + '月' : esc(s.name)}</button>`).join('')}</div>`;
-  h += RAW ? `<div class="paper">${sheetTable(b)}</div>` : billView(b);
-  h += `<p class="muted" style="text-align:center;font-size:13px"><button class="chip" id="raw">${RAW ? '看整理過的' : '看原本的表格'}</button></p>`;
+  h += `<div class="hd"><b>${f.code ? `<span class="muted">${esc(f.code)}</span> ` : ''}${esc(f.name)}・${b.year || (f.cat === 'sr' ? '' : LIST.year)}${b.year || f.cat !== 'sr' ? ' 年 ' : ''}${b.month ? b.month + ' 月' : esc(b.sheet)}</b><span>${f.cat === 'sr' ? '散戶・' + esc(f.co || '') : esc(catName(f.cat)) + '帳單'}</span></div>`;
+  h += `<div class="sorts">月份：${b.sheets.map(s => `<button class="chip${s.name === b.sheet ? ' on' : ''}" data-m="${esc(s.name)}">${s.year ? `${s.year}/${s.month}` : s.month ? s.month + '月' : esc(s.name)}</button>`).join('')}</div>`;
+  h += `<div class="sorts">顯示：<button class="chip${VIEW === 'pdf' ? ' on' : ''}" data-v="pdf">帳單格式</button><button class="chip${VIEW === 'tidy' ? ' on' : ''}" data-v="tidy">手機整理</button>${b.pdf ? '<button class="chip" id="dl">下載 PDF</button>' : ''}</div>`;
+  h += VIEW === 'pdf' && b.pdf ? '<div class="pdfv" id="pdfv"><p class="msg">帳單載入中…</p></div>' : billView(b);
   $('#out').innerHTML = h;
+  if (VIEW === 'pdf' && b.pdf) drawPdf(b.pdf);
 }
 
-let RAW = false;
+let VIEW = store.get('bill_view') || 'pdf';
+const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const loadJs = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => no(new Error('載入失敗，請檢查網路')); document.head.appendChild(t); });
+/* 帳單格式：把後台照 Excel 版面轉出的 PDF 畫在畫面上 */
+async function drawPdf(b64) {
+  const box = $('#pdfv');
+  try {
+    await loadJs('/search/vendor/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = '/search/vendor/pdf.worker.min.js';
+    const doc = await pdfjsLib.getDocument({ data: b64bytes(b64) }).promise;
+    if (!document.body.contains(box)) return;
+    box.innerHTML = '';
+    const w = box.clientWidth - 12, dpr = Math.min(3, window.devicePixelRatio || 1);
+    for (let i = 1; i <= doc.numPages; i++) {
+      const pg = await doc.getPage(i), vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: w / vp0.width * dpr });
+      const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; cv.style.width = '100%';
+      box.appendChild(cv);
+      await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    }
+  } catch (e) { box.innerHTML = `<p class="msg err">帳單顯示失敗：${esc(e.message)}</p>`; }
+}
+async function downloadPdf() {
+  const blob = new Blob([b64bytes(BILL.pdf)], { type: 'application/pdf' });
+  const name = `bill_${SEL.code || ''}_${BILL.year || LIST.year}${String(BILL.month || '').padStart(2, '0')}.pdf`;
+  const file = new File([blob], name, { type: 'application/pdf' });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: '帳單' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
 /* 整理過的帳單：上面是客戶資料，中間一筆一列，下面是合計 */
 function billView(b) {
   const v = b.values.map(r => r.map(x => String(x ?? '').trim()));
-  const hi = v.findIndex(r => r.includes('序號') || (r.includes('日期') && r.filter(Boolean).length >= 3));
+  const hn = x => x.split('\n')[0].replace(/\s+/g, '');
+  const hi = v.findIndex(r => r.filter(Boolean).length >= 3 && r.some(x => /^(序號|編號|日期)$/.test(hn(x))));
   if (hi < 0) return `<div class="paper">${sheetTable(b)}</div>`;
-  const H = v[hi], col = re => H.findIndex(x => re.test(x));
-  const ci = { no: col(/^序號$/), date: col(/日期/), amt: col(/^(總計|小計|金額|合計)$/) };
+  const H = v[hi].map(hn), col = re => H.findIndex(x => re.test(x));
+  const ci = { no: col(/^(序號|編號)$/), date: col(/日期/), amt: col(/^(總計|小計|金額|合計)$/) };
   const num = s => /^-?[\d,]+(\.\d+)?$/.test(s);
   // 表頭資料：「客戶名稱：」後面的格子
   const info = [];
   v.slice(0, hi).forEach(r => {
-    for (let j = 0; j < r.length; j++) if (/[:：]$/.test(r[j])) { const val = r.slice(j + 1).find(Boolean); const lb = r[j].replace(/[:：]$/, ''); if (val && !/公司地址|統一編號|TEL|FAX/.test(lb) && !/[:：]$/.test(val)) info.push([lb, val]); }
+    for (let j = 0; j < r.length; j++) {
+      const one = r[j].match(/^([^:：]{2,6})[:：]\s*(.+)$/);
+      if (one && !/公司地址|統一編號|TEL|FAX/.test(one[1])) { info.push([one[1], one[2]]); continue; }
+      if (!/[:：]$/.test(r[j])) continue; const val = r.slice(j + 1).find(Boolean); const lb = r[j].replace(/[:：]$/, ''); if (val && !/公司地址|統一編號|TEL|FAX/.test(lb) && !/[:：]$/.test(val)) info.push([lb, val]); }
   });
   const items = [], tots = [];
   for (let i = hi + 1; i < v.length; i++) {
@@ -278,7 +321,7 @@ function billView(b) {
   h += `<div class="bh"><b>${items.length} 筆</b><span>${H.filter((x, j) => x && j !== ci.no && j !== ci.amt && j !== ci.date).map(esc).join('・')}</span></div>`;
   h += items.map(r => {
     const rest = r.map((x, j) => j === ci.no || j === ci.date || j === ci.amt ? '' : x).filter(Boolean);
-    return `<div class="bl2"><span class="d">${esc(r[ci.date] || '')}</span><span class="t">${esc(rest[0] || '')}<small>${esc(rest.slice(1).join('・'))}</small></span><b>${ci.amt >= 0 ? money(r[ci.amt]) : ''}</b></div>`;
+    return `<div class="bl2">${ci.date >= 0 ? `<span class="d">${esc(r[ci.date] || '')}</span>` : ''}<span class="t">${esc(rest[0] || '')}<small>${esc(rest.slice(1).join('・'))}</small></span><b>${ci.amt >= 0 ? money(r[ci.amt]) : ''}</b></div>`;
   }).join('');
   if (!items.length) h += '<p class="msg">這個月沒有帳</p>';
   if (tots.length) h += '<div class="bt">' + tots.map(([a, c]) => `<div${/總/.test(a) ? ' class="big"' : ''}><span>${esc(a)}</span><b>${money(c)}</b></div>`).join('') + '</div>';
@@ -317,15 +360,21 @@ $('#loginBtn').onclick = async () => {
 $('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#loginBtn').click(); });
 $('#logoutBtn').onclick = () => { PW = ''; store.del('ds_pw'); store.del('wt_pw'); show('login'); };
 $('#yr-chips').addEventListener('click', async e => { const b = e.target.closest('[data-y]'); if (!b) return; try { await loadYear(b.dataset.y); } catch (er) { return alert(er.message); } renderList(); });
-$('#cat-chips').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; CAT = b.dataset.c; store.set('bill_cat', CAT); document.querySelectorAll('#cat-chips .chip').forEach(c => c.classList.toggle('on', c === b)); renderList(); });
+$('#mo-chips').addEventListener('click', e => {
+  const b = e.target.closest('[data-mo]'); if (!b) return;
+  MON = MON === b.dataset.mo ? '' : b.dataset.mo; drawMonths();
+  if (SEL && BILL && MON) openBill(SEL, MON); else if (!SEL) renderList();
+});
 let qt;
 $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(renderList, 200); });
 $('#qClear').onclick = () => { $('#q').value = ''; renderList(); };
 $('#out').addEventListener('click', e => {
   if (e.target.closest('#back')) return renderList();
-  if (e.target.closest('#raw')) { RAW = !RAW; return renderBill(); }
+  if (e.target.closest('#dl')) return downloadPdf();
+  const vv = e.target.closest('[data-v]');
+  if (vv) { VIEW = vv.dataset.v; store.set('bill_view', VIEW); if (VIEW === 'pdf' && !BILL.pdf) return openBill(SEL, BILL.sheet); return renderBill(); }
   const m = e.target.closest('[data-m]'); if (m) return openBill(SEL, m.dataset.m);
-  const c = e.target.closest('.cl[data-id]'); if (c) openBill(LIST.files.find(x => x.id === c.dataset.id));
+  const c = e.target.closest('.cl[data-id]'); if (c) openBill(LIST.files.find(x => x.id === c.dataset.id), MON);
 });
 window.addEventListener('DOMContentLoaded', () => {
   if (window.AutoUpdate) window.AutoUpdate.refresh = async () => { if (SEL && BILL) await openBill(SEL, BILL.month || BILL.sheet); else { await loadYear(LIST ? LIST.year : ''); renderList(); } };
