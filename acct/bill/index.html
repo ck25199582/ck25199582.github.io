@@ -153,9 +153,10 @@ a.btn{text-decoration:none;display:inline-block}
     <div class="card">
       <label>年度</label>
       <div class="quick" id="yr-chips" style="margin-top:4px"></div>
-      <div class="quick" id="cat-chips"></div>
+      <label style="margin-top:12px">月份</label>
+      <div class="quick" id="mo-chips" style="margin-top:4px"></div>
       <label for="q" style="margin-top:12px">客戶（名稱或編號，例：雄威、070）</label>
-      <div class="qbox"><input id="q" placeholder="全部客戶" autocomplete="off"><button id="qClear" class="hidden" aria-label="清除">✕</button></div>
+      <div class="qbox"><input id="q" placeholder="客戶名稱或編號" autocomplete="off"><button id="qClear" class="hidden" aria-label="清除">✕</button></div>
     </div>
     <div id="out"></div>
     <p class="foot" id="updated">資料來源：雲端硬碟「正國交通公司帳單」裡的公司帳單、新竹帳單、竹北帳單（一個客戶一個 Excel 檔，每月一張工作表），以及「正昌交通+正國機械散戶」（散戶不分年度，工作表名稱是年月）。電腦上存檔、雲端硬碟同步後就查得到。</p>
@@ -173,7 +174,7 @@ const store = {
 };
 let PW = store.get('ds_pw') || store.get('wt_pw') || '';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let LIST = null, CAT = store.get('bill_cat') || '', SEL = null, BILL = null, seq = 0;
+let LIST = null, CAT = '', MON = '', SEL = null, BILL = null, seq = 0;
 
 async function api(action, payload = {}, quiet) {
   if (!quiet) $('#loading').style.display = 'flex';
@@ -201,7 +202,7 @@ function setHash() {
 async function loadYear(y) {
   LIST = await api('billList', { year: y });
   $('#yr-chips').innerHTML = LIST.years.slice(0, 8).map(v => `<button class="chip${v === LIST.year ? ' on' : ''}" data-y="${v}">${v} 年</button>`).join('');
-  $('#cat-chips').innerHTML = [['', '全部'], ...LIST.cats.map(c => [c.key, c.name])].map(([k, t]) => `<button class="chip${k === CAT ? ' on' : ''}" data-c="${k}">${t}</button>`).join('');
+  drawMonths();
 }
 async function start() {
   if (!PW) return show('login');
@@ -216,14 +217,18 @@ async function start() {
   renderList();
 }
 
+function drawMonths() {
+  $('#mo-chips').innerHTML = Array.from({ length: 12 }, (_, i) => String(i + 1)).map(m => `<button class="chip${m === MON ? ' on' : ''}" data-mo="${m}">${m}月</button>`).join('');
+}
 const catName = k => (LIST.cats.find(c => c.key === k) || {}).name || '';
 function renderList() {
   SEL = null; BILL = null; setHash();
   const q = $('#q').value.trim().toUpperCase();
   $('#qClear').classList.toggle('hidden', !q);
-  const list = LIST.files.filter(f => (!CAT || f.cat === CAT) && (!q || (f.code + f.name + f.file).toUpperCase().includes(q)));
+  if (!q) { $('#out').innerHTML = `<p class="msg">打客戶名稱或編號，就會列出符合的客戶${MON ? `，點了直接看 ${LIST.year} 年 ${MON} 月的帳單` : ''}</p>`; return; }
+  const list = LIST.files.filter(f => (f.code + f.name + f.file).toUpperCase().includes(q));
   const nr = list.filter(f => f.cat !== 'sr').length, ns = list.length - nr;
-  let h = `<div class="hd"><b>${CAT === 'sr' ? `散戶 ${ns} 家` : `${LIST.year} 年度帳單 ${nr} 家${ns ? `、散戶 ${ns} 家` : ''}`}</b><span>點客戶看每個月的帳單</span></div>`;
+  let h = `<div class="hd"><b>${LIST.year} 年度帳單 ${nr} 家${ns ? `、散戶 ${ns} 家` : ''}</b><span>點客戶看${MON ? ` ${MON} 月` : '帳單'}</span></div>`;
   if (!list.length) h += `<p class="msg">${q ? '找不到這個客戶，換個寫法試試（名稱的一部分或編號）' : '這個年度沒有帳單檔'}</p>`;
   h += '<div class="list">' + list.map(f => `<button class="cl" data-id="${esc(f.id)}"><div class="nm">${f.code ? `<small class="cd">${esc(f.code)}</small>` : ''}<b>${esc(f.name)}</b>
     <span>${f.cat === 'sr' ? `散戶・${esc(f.co || '')}` : `${esc(catName(f.cat))}帳單・${esc(f.file)}`}</span></div><div class="r"><span>${new Date(f.mod).toLocaleDateString('zh-TW')} 更新</span></div></button>`).join('') + '</div>';
@@ -355,7 +360,11 @@ $('#loginBtn').onclick = async () => {
 $('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#loginBtn').click(); });
 $('#logoutBtn').onclick = () => { PW = ''; store.del('ds_pw'); store.del('wt_pw'); show('login'); };
 $('#yr-chips').addEventListener('click', async e => { const b = e.target.closest('[data-y]'); if (!b) return; try { await loadYear(b.dataset.y); } catch (er) { return alert(er.message); } renderList(); });
-$('#cat-chips').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; CAT = b.dataset.c; store.set('bill_cat', CAT); document.querySelectorAll('#cat-chips .chip').forEach(c => c.classList.toggle('on', c === b)); renderList(); });
+$('#mo-chips').addEventListener('click', e => {
+  const b = e.target.closest('[data-mo]'); if (!b) return;
+  MON = MON === b.dataset.mo ? '' : b.dataset.mo; drawMonths();
+  if (SEL && BILL && MON) openBill(SEL, MON); else if (!SEL) renderList();
+});
 let qt;
 $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(renderList, 200); });
 $('#qClear').onclick = () => { $('#q').value = ''; renderList(); };
@@ -365,7 +374,7 @@ $('#out').addEventListener('click', e => {
   const vv = e.target.closest('[data-v]');
   if (vv) { VIEW = vv.dataset.v; store.set('bill_view', VIEW); if (VIEW === 'pdf' && !BILL.pdf) return openBill(SEL, BILL.sheet); return renderBill(); }
   const m = e.target.closest('[data-m]'); if (m) return openBill(SEL, m.dataset.m);
-  const c = e.target.closest('.cl[data-id]'); if (c) openBill(LIST.files.find(x => x.id === c.dataset.id));
+  const c = e.target.closest('.cl[data-id]'); if (c) openBill(LIST.files.find(x => x.id === c.dataset.id), MON);
 });
 window.addEventListener('DOMContentLoaded', () => {
   if (window.AutoUpdate) window.AutoUpdate.refresh = async () => { if (SEL && BILL) await openBill(SEL, BILL.month || BILL.sheet); else { await loadYear(LIST ? LIST.year : ''); renderList(); } };
