@@ -104,6 +104,9 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .err{color:var(--danger)}
 .muted{color:var(--muted)}
 .hidden{display:none!important}
+.mb{margin-bottom:16px}
+.mb .hd2{display:flex;justify-content:space-between;align-items:center;margin:0 2px 6px;font-weight:700}
+.mb .hd2 .chip{font-weight:400}
 #loading{position:fixed;inset:0;background:rgba(255,255,255,.55);display:none;align-items:center;justify-content:center;z-index:50}
 #loading div{background:#222;color:#fff;padding:10px 18px;border-radius:8px}
 .login{max-width:360px;margin:40px auto;text-align:center}
@@ -158,6 +161,10 @@ a.btn{text-decoration:none;display:inline-block}
         <div><label for="yr">年度</label><select id="yr"></select></div>
         <div><label for="mo">月份</label><select id="mo"></select></div>
       </div>
+      <div class="pick hidden" id="rangeRow" style="margin-top:8px">
+        <div><label for="r1">從</label><select id="r1"></select></div>
+        <div><label for="r2">到</label><select id="r2"></select></div>
+      </div>
       <label for="q" style="margin-top:12px">客戶（名稱或編號，例：雄威、070）</label>
       <div class="qbox"><input id="q" placeholder="客戶名稱或編號" autocomplete="off"><button id="qClear" class="hidden" aria-label="清除">✕</button></div>
     </div>
@@ -177,7 +184,7 @@ const store = {
 };
 let PW = ZGAuth.get(); // 首頁登入一次，全系統共用
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let LIST = null, CAT = '', MON = '', SEL = null, BILL = null, seq = 0;
+let REQ = 0, LIST = null, CAT = '', MON = '', R1 = '1', R2 = '12', SEL = null, BILL = null, MULTI = null, seq = 0;
 
 async function api(action, payload = {}, quiet) {
   if (!quiet) $('#loading').style.display = 'flex';
@@ -235,21 +242,29 @@ async function start() {
   renderList();
 }
 
+const M12 = Array.from({ length: 12 }, (_, i) => String(i + 1));
 function drawMonths() {
-  $('#mo').innerHTML = '<option value="">不指定（最新）</option>' + Array.from({ length: 12 }, (_, i) => String(i + 1)).map(m => `<option value="${m}"${m === MON ? ' selected' : ''}>${m} 月</option>`).join('');
+  const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
+  $('#mo').innerHTML = opt('', '最新一個月', MON) + opt('all', '全部月份', MON) + M12.map(m => opt(m, m + ' 月', MON)).join('') + opt('range', '選擇區間…', MON);
+  $('#r1').innerHTML = M12.map(m => opt(m, m + ' 月', R1)).join('');
+  $('#r2').innerHTML = M12.map(m => opt(m, m + ' 月', R2)).join('');
+  $('#rangeRow').classList.toggle('hidden', MON !== 'range');
 }
+/* 全部或區間：回傳要看的月份清單；單一月份或最新回傳 null */
+const monSet = () => MON === 'all' ? M12.map(Number) : MON === 'range' ? M12.map(Number).filter(m => m >= Math.min(R1, R2) && m <= Math.max(R1, R2)) : null;
+const monLabel = () => MON === 'all' ? '全年' : MON === 'range' ? (+R1 === +R2 ? `${R1} 月` : `${Math.min(R1, R2)}～${Math.max(R1, R2)} 月`) : MON ? `${MON} 月` : '';
 const catName = k => (LIST.cats.find(c => c.key === k) || {}).name || '';
 /* 散戶檔不分年度：照檔案最後更新時間歸到年度、月份 */
 const twDate = t => { const d = new Date(t + 8 * 3600e3); return { y: String(d.getUTCFullYear() - 1911), m: String(d.getUTCMonth() + 1) }; };
-const srIn = f => { if (f.cat !== 'sr') return true; const d = twDate(f.mod); return d.y === LIST.year && (!MON || d.m === MON); };
+const srIn = f => { if (f.cat !== 'sr') return true; const d = twDate(f.mod), ms = monSet(); return d.y === LIST.year && (ms ? ms.includes(+d.m) : !MON || d.m === MON); };
 function renderList() {
-  SEL = null; BILL = null; setHash();
+  SEL = null; BILL = null; MULTI = null; setHash();
   const q = $('#q').value.trim().toUpperCase();
   $('#qClear').classList.toggle('hidden', !q);
-  if (!q) { $('#out').innerHTML = `<p class="msg">打客戶名稱或編號，就會列出符合的客戶${MON ? `，點了直接看 ${LIST.year} 年 ${MON} 月的帳單` : ''}</p>`; return; }
+  if (!q) { $('#out').innerHTML = `<p class="msg">打客戶名稱或編號，就會列出符合的客戶${MON ? `，點了直接看 ${LIST.year} 年 ${monLabel()}的帳單` : ''}</p>`; return; }
   const list = LIST.files.filter(f => (f.code + f.name + f.file).toUpperCase().includes(q) && srIn(f));
   const nr = list.filter(f => f.cat !== 'sr').length, ns = list.length - nr;
-  let h = `<div class="hd"><b>${LIST.year} 年${MON ? ` ${MON} 月` : '度'}${[nr || !ns ? `帳單 ${nr} 家` : '', ns ? `散戶 ${ns} 家` : ''].filter(Boolean).join('、')}</b><span>點客戶看${MON ? ` ${MON} 月` : '帳單'}</span></div>`;
+  let h = `<div class="hd"><b>${LIST.year} 年${MON ? ` ${monLabel()} ` : '度'}${[nr || !ns ? `帳單 ${nr} 家` : '', ns ? `散戶 ${ns} 家` : ''].filter(Boolean).join('、')}</b><span>點客戶看${MON ? ` ${monLabel()}` : '帳單'}</span></div>`;
   if (!list.length) h += `<p class="msg">${q ? `找不到這個客戶，換個寫法試試（名稱的一部分或編號）。散戶是照最後更新的${MON ? '年月' : '年度'}列出來的` : '這個年度沒有帳單檔'}</p>`;
   h += '<div class="list">' + list.map(f => `<button class="cl" data-id="${esc(f.id)}"><div class="nm">${f.code ? `<small class="cd">${esc(f.code)}</small>` : ''}<b>${esc(f.name)}</b>
     <span>${f.cat === 'sr' ? `散戶・${esc(f.co || '')}` : `${esc(catName(f.cat))}帳單・${esc(f.file)}`}</span></div><div class="r"><span>${(d => `${d.y}/${d.m}/${new Date(f.mod + 8 * 3600e3).getUTCDate()}`)(twDate(f.mod))} 更新</span></div></button>`).join('') + '</div>';
@@ -258,11 +273,69 @@ function renderList() {
 
 const BILLS = new Map(); // 看過的帳單留在記憶體，來回切換不用再等
 const billKey = (id, m, y, pdf) => [id, m || '', y, pdf ? 1 : 0].join('|');
+async function getBill(f, month, pdf, quiet) {
+  const k = billKey(f.id, month, LIST.year, pdf);
+  let b = BILLS.get(k) || (!pdf && BILLS.get(billKey(f.id, month, LIST.year, true)));
+  if (b) return b;
+  b = await api('billSheet', { id: f.id, month: month || '', year: LIST.year, pdf }, quiet);
+  BILLS.set(k, b); BILLS.set(billKey(f.id, b.sheet, LIST.year, pdf), b);
+  return b;
+}
+/* 全部月份或區間：一個月一張，照月份排下來 */
+async function openMulti(f) {
+  SEL = f; BILL = null; const my = ++seq; clearTimeout(qt);
+  const ms = monSet(), pdf = VIEW === 'pdf';
+  MULTI = { list: [], total: 0, done: 0 };
+  let first;
+  $('#loading div').textContent = '打開帳單…（第一次要幾秒）';
+  try { first = await getBill(f, String(ms[0]), pdf); }
+  catch (e) { $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  finally { $('#loading div').textContent = '讀取中…'; }
+  if (my !== seq) return;
+  const want = first.sheets.filter(s => ms.includes(s.month) && (!s.year || s.year === LIST.year)).map(s => s.name);
+  MULTI = { list: want.map(n => n === first.sheet ? first : null), names: want, err: '' };
+  setHash(); renderMulti(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  let i = 0;
+  const worker = async () => {
+    while (i < want.length) {
+      const j = i++; if (MULTI.list[j]) continue;
+      try { MULTI.list[j] = await getBill(f, want[j], pdf, true); } catch (e) { MULTI.err = e.message; }
+      if (my !== seq) return;
+      renderMulti(j);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
+function renderMulti(only) {
+  const f = SEL, M = MULTI, yr = LIST.year;
+  const title = b => `${b.year || yr} 年 ${b.month ? b.month + ' 月' : esc(b.sheet)}`;
+  const sec = (b, j) => b
+    ? `<div class="hd2"><span>${title(b)}</span>${b.pdf ? `<button class="chip" data-dl="${j}">下載 PDF</button>` : ''}</div>` + (VIEW === 'pdf' && b.pdf ? `<div class="pdfv" id="pdfv${j}"><p class="msg">帳單載入中…</p></div>` : billView(b))
+    : `<div class="hd2"><span>${esc(M.names[j])}</span></div><p class="msg">讀取中…</p>`;
+  if (only !== undefined) {
+    const el = document.getElementById('mb' + only); if (!el) return;
+    el.innerHTML = sec(M.list[only], only);
+    if (VIEW === 'pdf' && M.list[only] && M.list[only].pdf) drawPdf(M.list[only].pdf, $('#pdfv' + only));
+    const left = M.list.filter(x => !x).length; $('#mcount').textContent = left ? `還有 ${left} 個月讀取中…` : `共 ${M.list.length} 個月`;
+    if (M.err && !left) $('#mcount').textContent += `（有的月份讀取失敗：${M.err}）`;
+    return;
+  }
+  const b0 = M.list.find(Boolean);
+  let h = `<div class="row exp"><button class="btn sec" id="back">‹ 客戶清單</button>${b0 ? `<a class="btn sec" href="${esc(b0.url)}" target="_blank" rel="noopener">開啟原檔</a>` : ''}</div>`;
+  h += `<div class="hd"><b>${f.code ? `<span class="muted">${esc(f.code)}</span> ` : ''}${esc(f.name)}・${yr} 年 ${monLabel()}</b><span>${f.cat === 'sr' ? '散戶・' + esc(f.co || '') : esc(catName(f.cat)) + '帳單'}</span></div>`;
+  h += `<div class="sorts">顯示：<button class="chip${VIEW === 'pdf' ? ' on' : ''}" data-v="pdf">帳單格式</button><button class="chip${VIEW === 'tidy' ? ' on' : ''}" data-v="tidy">手機整理</button><span class="muted" id="mcount" style="margin-left:auto"></span></div>`;
+  if (!M.list.length) h += `<p class="msg">${yr} 年 ${monLabel()}沒有這個客戶的帳單</p>`;
+  h += M.list.map((b, j) => `<section class="mb" id="mb${j}">${sec(b, j)}</section>`).join('');
+  $('#out').innerHTML = h;
+  const left = M.list.filter(x => !x).length; $('#mcount').textContent = left ? `還有 ${left} 個月讀取中…` : M.list.length ? `共 ${M.list.length} 個月` : '';
+  if (VIEW === 'pdf') M.list.forEach((b, j) => { if (b && b.pdf) drawPdf(b.pdf, $('#pdfv' + j)); });
+}
 async function openBill(f, month) {
-  SEL = f; const my = ++seq; clearTimeout(qt);
+  if (!month && monSet()) return openMulti(f);
+  SEL = f; MULTI = null; const my = ++seq; clearTimeout(qt);
   const pdf = VIEW === 'pdf', k = billKey(f.id, month, LIST.year, pdf);
   let b = BILLS.get(k) || (!pdf && BILLS.get(billKey(f.id, month, LIST.year, true)));
-  if (b) { BILL = b; setHash(); renderBill(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (b) { BILL = b; REQ = /^\d{1,2}$/.test(month || '') ? +month : 0; setHash(); renderBill(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   $('#loading div').textContent = '打開帳單…（第一次要幾秒）';
   try {
     b = await api('billSheet', { id: f.id, month: month || '', year: LIST.year, pdf });
@@ -271,27 +344,29 @@ async function openBill(f, month) {
   catch (e) { $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
   finally { $('#loading div').textContent = '讀取中…'; }
   if (my !== seq) return;
-  BILL = b; setHash(); renderBill();
+  BILL = b; REQ = /^\d{1,2}$/.test(month || '') ? +month : 0; setHash(); renderBill();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function renderBill() {
   const f = SEL, b = BILL;
+  // 上面的月份選單跟著目前看的帳單
+  const miss = REQ && b.month && REQ !== b.month ? REQ : 0; REQ = 0;
+  if (b.month) { MON = String(b.month); drawMonths(); }
   let h = `<div class="row exp"><button class="btn sec" id="back">‹ 客戶清單</button><a class="btn sec" href="${esc(b.url)}" target="_blank" rel="noopener">開啟原檔</a></div>`;
   h += `<div class="hd"><b>${f.code ? `<span class="muted">${esc(f.code)}</span> ` : ''}${esc(f.name)}・${b.year || (f.cat === 'sr' ? '' : LIST.year)}${b.year || f.cat !== 'sr' ? ' 年 ' : ''}${b.month ? b.month + ' 月' : esc(b.sheet)}</b><span>${f.cat === 'sr' ? '散戶・' + esc(f.co || '') : esc(catName(f.cat)) + '帳單'}</span></div>`;
-  h += `<div class="sorts">月份：${b.sheets.map(s => `<button class="chip${s.name === b.sheet ? ' on' : ''}" data-m="${esc(s.name)}">${s.year ? `${s.year}/${s.month}` : s.month ? s.month + '月' : esc(s.name)}</button>`).join('')}</div>`;
+  if (miss) h += `<p class="msg" style="margin:0 0 8px;text-align:left">這個客戶沒有 ${LIST.year} 年 ${miss} 月的帳單，先顯示 ${b.month} 月</p>`;
   h += `<div class="sorts">顯示：<button class="chip${VIEW === 'pdf' ? ' on' : ''}" data-v="pdf">帳單格式</button><button class="chip${VIEW === 'tidy' ? ' on' : ''}" data-v="tidy">手機整理</button>${b.pdf ? '<button class="chip" id="dl">下載 PDF</button>' : ''}</div>`;
   h += VIEW === 'pdf' && b.pdf ? '<div class="pdfv" id="pdfv"><p class="msg">帳單載入中…</p></div>' : billView(b);
   $('#out').innerHTML = h;
-  if (VIEW === 'pdf' && b.pdf) drawPdf(b.pdf);
+  if (VIEW === 'pdf' && b.pdf) drawPdf(b.pdf, $('#pdfv'));
 }
 
 let VIEW = store.get('bill_view') || 'pdf';
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const loadJs = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => no(new Error('載入失敗，請檢查網路')); document.head.appendChild(t); });
 /* 帳單格式：把後台照 Excel 版面轉出的 PDF 畫在畫面上 */
-async function drawPdf(b64) {
-  const box = $('#pdfv');
+async function drawPdf(b64, box) {
   try {
     await loadJs('/search/vendor/pdf.min.js');
     pdfjsLib.GlobalWorkerOptions.workerSrc = '/search/vendor/pdf.worker.min.js';
@@ -307,9 +382,9 @@ async function drawPdf(b64) {
     }
   } catch (e) { box.innerHTML = `<p class="msg err">帳單顯示失敗：${esc(e.message)}</p>`; }
 }
-async function downloadPdf() {
-  const blob = new Blob([b64bytes(BILL.pdf)], { type: 'application/pdf' });
-  const name = `bill_${SEL.code || ''}_${BILL.year || LIST.year}${String(BILL.month || '').padStart(2, '0')}.pdf`;
+async function downloadPdf(B = BILL) {
+  const blob = new Blob([b64bytes(B.pdf)], { type: 'application/pdf' });
+  const name = `bill_${SEL.code || ''}_${B.year || LIST.year}${String(B.month || '').padStart(2, '0')}.pdf`;
   const file = new File([blob], name, { type: 'application/pdf' });
   if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: '帳單' }); return; } catch (e) { if (e.name === 'AbortError') return; }
@@ -388,23 +463,31 @@ $('#loginBtn').onclick = async () => {
 $('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#loginBtn').click(); });
 $('#logoutBtn').onclick = () => ZGAuth.logout();
 $('#yr').addEventListener('change', async e => { try { await loadYear(e.target.value); } catch (er) { return alert(er.message); } renderList(); });
-$('#mo').addEventListener('change', e => {
-  MON = e.target.value;
-  if (SEL && BILL && MON) openBill(SEL, MON); else if (!SEL) renderList();
-});
+const monChanged = () => {
+  drawMonths();
+  if (SEL && monSet()) openMulti(SEL); else if (SEL) openBill(SEL, MON); else renderList();
+};
+$('#mo').addEventListener('change', e => { MON = e.target.value; monChanged(); });
+$('#r1').addEventListener('change', e => { R1 = e.target.value; monChanged(); });
+$('#r2').addEventListener('change', e => { R2 = e.target.value; monChanged(); });
 let qt;
 $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(renderList, 200); });
 $('#qClear').onclick = () => { $('#q').value = ''; renderList(); };
 $('#out').addEventListener('click', e => {
   if (e.target.closest('#back')) return renderList();
   if (e.target.closest('#dl')) return downloadPdf();
+  const dl = e.target.closest('[data-dl]'); if (dl) return downloadPdf(MULTI.list[+dl.dataset.dl]);
   const vv = e.target.closest('[data-v]');
-  if (vv) { VIEW = vv.dataset.v; store.set('bill_view', VIEW); if (VIEW === 'pdf' && !BILL.pdf) return openBill(SEL, BILL.sheet); return renderBill(); }
+  if (vv) {
+    VIEW = vv.dataset.v; store.set('bill_view', VIEW);
+    if (MULTI) return VIEW === 'pdf' && MULTI.list.some(b => b && !b.pdf) ? openMulti(SEL) : renderMulti();
+    if (VIEW === 'pdf' && !BILL.pdf) return openBill(SEL, BILL.sheet); return renderBill();
+  }
   const m = e.target.closest('[data-m]'); if (m) return openBill(SEL, m.dataset.m);
-  const c = e.target.closest('.cl[data-id]'); if (c) openBill(LIST.files.find(x => x.id === c.dataset.id), MON);
+  const c = e.target.closest('.cl[data-id]'); if (c) { const f = LIST.files.find(x => x.id === c.dataset.id); return monSet() ? openMulti(f) : openBill(f, MON); }
 });
 window.addEventListener('DOMContentLoaded', () => {
-  if (window.AutoUpdate) window.AutoUpdate.refresh = async () => { BILLS.clear(); if (SEL && BILL) await openBill(SEL, BILL.month || BILL.sheet); else { await loadYear(LIST ? LIST.year : '', true); renderList(); } };
+  if (window.AutoUpdate) window.AutoUpdate.refresh = async () => { BILLS.clear(); if (SEL && MULTI) await openMulti(SEL); else if (SEL && BILL) await openBill(SEL, BILL.month || BILL.sheet); else { await loadYear(LIST ? LIST.year : '', true); renderList(); } };
 });
 start();
 </script>
