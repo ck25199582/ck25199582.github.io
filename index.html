@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>正國機械工程 管理系統</title>
+<script src="/auth.js"></script>
 <script src="/autoupdate.js" defer></script>
 <meta name="theme-color" content="#2f4b8f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -30,6 +31,15 @@ a.tile:active,a.tile:hover{box-shadow:0 2px 8px rgba(0,0,0,.1)}
 .tag{flex:none;font-size:12px;padding:3px 8px;border-radius:999px;background:#e4e7eb;color:var(--muted)}
 .tag.live{background:#e3f4ea;color:#1f7a45}
 a.tile.soon{opacity:.6;pointer-events:none}
+#login{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px 16px;margin-top:8px}
+#login b{display:block;font-size:17px;margin-bottom:4px}
+#login p{margin:0 0 14px;font-size:13px;color:var(--muted)}
+#login input{width:100%;font-size:17px;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:12px}
+#login button{width:100%;font-size:17px;padding:12px;border:0;border-radius:10px;background:var(--pri);color:#fff;font-weight:600}
+#login button:disabled{opacity:.6}
+#loginErr{color:#c0392b;font-size:14px;margin:10px 0 0;min-height:1em}
+.hidden{display:none!important}
+#logout{background:none;border:0;color:var(--muted);font-size:13px;text-decoration:underline;padding:8px;margin-top:4px}
 footer{text-align:center;font-size:12px;color:var(--muted);padding:8px 16px 24px}
 </style>
 </head>
@@ -40,6 +50,14 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:8px 16px 24px
   <p>管理系統</p>
 </div>
 <main>
+  <section id="login" class="hidden">
+    <b>登入</b>
+    <p>輸入一次，所有系統都可以直接使用</p>
+    <input id="pw" type="password" placeholder="密碼" autocomplete="current-password">
+    <button id="loginBtn">登入</button>
+    <p id="loginErr"></p>
+  </section>
+  <div id="tiles" class="hidden">
   <h2>手機即時登記</h2>
   <a class="tile" href="https://ck25199582.github.io/worktime/">
     <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
@@ -62,7 +80,48 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:8px 16px 24px
     <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg></div>
     <div class="txt"><b>應收・應付</b><span>帳款查詢</span></div>
   </a>
+  </div>
 </main>
-<footer>正國機械工程有限公司</footer>
+<footer>正國機械工程有限公司<br><button id="logout" class="hidden">登出</button></footer>
+<script>
+// 全系統只在這裡輸入一次密碼（存在這支手機/電腦），各子系統直接沿用；後台每次仍會驗證
+(function () {
+  const CHECK_API = 'https://script.google.com/macros/s/AKfycby_Hre6jYYHPllzeeeeq-S4UEnaN4dmf99mDBiMlihr7e6ybkArOgYRwXsbNGd6YM0/exec';
+  const $ = s => document.querySelector(s);
+  const q = new URLSearchParams(location.search);
+  // 只接受本站路徑，避免被導到別的網站
+  const next = /^\/(?!\/)/.test(q.get('next') || '') ? q.get('next') : '';
+  function show(loggedIn) {
+    $('#login').classList.toggle('hidden', loggedIn);
+    $('#tiles').classList.toggle('hidden', !loggedIn);
+    $('#logout').classList.toggle('hidden', !loggedIn);
+    if (!loggedIn) setTimeout(() => $('#pw').focus(), 50);
+  }
+  async function login() {
+    const pw = $('#pw').value.trim();
+    if (!pw) return;
+    const btn = $('#loginBtn'); btn.disabled = true; btn.textContent = '確認中…'; $('#loginErr').textContent = '';
+    try {
+      // 後台先驗密碼：密碼錯回「密碼錯誤」；密碼對才會往下走（這個動作不存在，回「未知的動作」就代表密碼正確）
+      const j = await (await fetch(CHECK_API, { method: 'POST', body: JSON.stringify({ password: pw, action: 'ping' }) })).json();
+      if (!j.ok && j.error === '密碼錯誤') throw new Error('密碼錯誤');
+      ZGAuth.set(pw); $('#pw').value = '';
+      if (next) return location.replace(next);
+      history.replaceState(null, '', '/'); show(true);
+    } catch (e) {
+      $('#loginErr').textContent = e.message === '密碼錯誤' ? '密碼錯誤' : '無法連線，請檢查網路後再試';
+    } finally { btn.disabled = false; btn.textContent = '登入'; }
+  }
+  $('#loginBtn').onclick = login;
+  $('#pw').onkeydown = e => { if (e.key === 'Enter') login(); };
+  $('#logout').onclick = () => { ZGAuth.clear(); show(false); };
+  if (ZGAuth.get()) {
+    if (next) location.replace(next); else show(true);
+  } else {
+    if (q.get('msg')) $('#loginErr').textContent = q.get('msg');
+    show(false);
+  }
+})();
+</script>
 </body>
 </html>
