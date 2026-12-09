@@ -26,6 +26,8 @@ label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
 input{width:100%;padding:9px 10px;border:1px solid #cfd3d8;border-radius:7px;font-size:16px;background:#fff;color:inherit;font-family:inherit}
 input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(78,163,211,.25)}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;height:42px;text-align:left}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pick select{width:100%;margin-top:4px;padding:9px 32px 9px 10px;border:1px solid #cfd3d8;border-radius:7px;font-size:16px;color:inherit;font-family:inherit;-webkit-appearance:none;appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23666' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center}
 .qbox{position:relative}
 .qbox input{padding-right:40px;font-size:17px}
 .qbox button{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:20px;color:var(--muted);cursor:pointer;padding:4px 8px}
@@ -151,10 +153,10 @@ a.btn{text-decoration:none;display:inline-block}
 <section id="appView" class="hidden">
   <main>
     <div class="card">
-      <label>年度</label>
-      <div class="quick" id="yr-chips" style="margin-top:4px"></div>
-      <label style="margin-top:12px">月份</label>
-      <div class="quick" id="mo-chips" style="margin-top:4px"></div>
+      <div class="pick">
+        <div><label for="yr">年度</label><select id="yr"></select></div>
+        <div><label for="mo">月份</label><select id="mo"></select></div>
+      </div>
       <label for="q" style="margin-top:12px">客戶（名稱或編號，例：雄威、070）</label>
       <div class="qbox"><input id="q" placeholder="客戶名稱或編號" autocomplete="off"><button id="qClear" class="hidden" aria-label="清除">✕</button></div>
     </div>
@@ -201,7 +203,7 @@ function setHash() {
 
 async function loadYear(y) {
   LIST = await api('billList', { year: y });
-  $('#yr-chips').innerHTML = LIST.years.slice(0, 8).map(v => `<button class="chip${v === LIST.year ? ' on' : ''}" data-y="${v}">${v} 年</button>`).join('');
+  $('#yr').innerHTML = LIST.years.map(v => `<option value="${v}"${v === LIST.year ? ' selected' : ''}>${v} 年</option>`).join('');
   drawMonths();
 }
 async function start() {
@@ -218,7 +220,7 @@ async function start() {
 }
 
 function drawMonths() {
-  $('#mo-chips').innerHTML = Array.from({ length: 12 }, (_, i) => String(i + 1)).map(m => `<button class="chip${m === MON ? ' on' : ''}" data-mo="${m}">${m}月</button>`).join('');
+  $('#mo').innerHTML = '<option value="">不指定（最新）</option>' + Array.from({ length: 12 }, (_, i) => String(i + 1)).map(m => `<option value="${m}"${m === MON ? ' selected' : ''}>${m} 月</option>`).join('');
 }
 const catName = k => (LIST.cats.find(c => c.key === k) || {}).name || '';
 function renderList() {
@@ -359,10 +361,9 @@ $('#loginBtn').onclick = async () => {
 };
 $('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#loginBtn').click(); });
 $('#logoutBtn').onclick = () => { PW = ''; store.del('ds_pw'); store.del('wt_pw'); show('login'); };
-$('#yr-chips').addEventListener('click', async e => { const b = e.target.closest('[data-y]'); if (!b) return; try { await loadYear(b.dataset.y); } catch (er) { return alert(er.message); } renderList(); });
-$('#mo-chips').addEventListener('click', e => {
-  const b = e.target.closest('[data-mo]'); if (!b) return;
-  MON = MON === b.dataset.mo ? '' : b.dataset.mo; drawMonths();
+$('#yr').addEventListener('change', async e => { try { await loadYear(e.target.value); } catch (er) { return alert(er.message); } renderList(); });
+$('#mo').addEventListener('change', e => {
+  MON = e.target.value;
   if (SEL && BILL && MON) openBill(SEL, MON); else if (!SEL) renderList();
 });
 let qt;
