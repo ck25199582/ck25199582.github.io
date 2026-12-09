@@ -201,8 +201,23 @@ function setHash() {
   history.replaceState(null, '', '#' + p.toString());
 }
 
-async function loadYear(y) {
-  LIST = await api('billList', { year: y });
+/* 客戶清單先用手機上次存的馬上顯示，背景再跟後台拿最新的 */
+function setList(l) {
+  LIST = l;
+  try { localStorage.setItem('bill_list_' + l.year, JSON.stringify(l)); if (l.year === l.years[0]) localStorage.setItem('bill_list_', JSON.stringify(l)); } catch (e) {}
+  drawYears();
+}
+async function loadYear(y, force) {
+  let saved = null;
+  if (!force) try { saved = JSON.parse(localStorage.getItem('bill_list_' + y) || 'null'); } catch (e) {}
+  if (saved) {
+    LIST = saved; drawYears();
+    api('billList', { year: y }, true).then(l => { if (LIST.year !== l.year) return; setList(l); if (!SEL) renderList(); }).catch(e => { if (/密碼/.test(e.message)) { PW = ''; store.del('ds_pw'); $('#loginErr').textContent = e.message; show('login'); } });
+    return;
+  }
+  setList(await api('billList', { year: y, force: !!force }));
+}
+function drawYears() {
   $('#yr').innerHTML = LIST.years.map(v => `<option value="${v}"${v === LIST.year ? ' selected' : ''}>${v} 年</option>`).join('');
   drawMonths();
 }
@@ -237,11 +252,18 @@ function renderList() {
   $('#out').innerHTML = h;
 }
 
+const BILLS = new Map(); // 看過的帳單留在記憶體，來回切換不用再等
+const billKey = (id, m, y, pdf) => [id, m || '', y, pdf ? 1 : 0].join('|');
 async function openBill(f, month) {
-  SEL = f; const my = ++seq;
+  SEL = f; const my = ++seq; clearTimeout(qt);
+  const pdf = VIEW === 'pdf', k = billKey(f.id, month, LIST.year, pdf);
+  let b = BILLS.get(k) || (!pdf && BILLS.get(billKey(f.id, month, LIST.year, true)));
+  if (b) { BILL = b; setHash(); renderBill(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   $('#loading div').textContent = '打開帳單…（第一次要幾秒）';
-  let b;
-  try { b = await api('billSheet', { id: f.id, month: month || '', year: LIST.year, pdf: VIEW === 'pdf' }); }
+  try {
+    b = await api('billSheet', { id: f.id, month: month || '', year: LIST.year, pdf });
+    BILLS.set(k, b); BILLS.set(billKey(f.id, b.sheet, LIST.year, pdf), b);
+  }
   catch (e) { $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
   finally { $('#loading div').textContent = '讀取中…'; }
   if (my !== seq) return;
@@ -356,7 +378,7 @@ function sheetTable(b) {
 $('#loginBtn').onclick = async () => {
   PW = $('#pw').value.trim(); if (!PW) return;
   $('#loginErr').textContent = '';
-  try { await loadYear(''); store.set('ds_pw', PW); show('app'); renderList(); }
+  try { await loadYear('', true); store.set('ds_pw', PW); show('app'); renderList(); }
   catch (e) { PW = ''; $('#loginErr').textContent = e.message; }
 };
 $('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#loginBtn').click(); });
@@ -378,7 +400,7 @@ $('#out').addEventListener('click', e => {
   const c = e.target.closest('.cl[data-id]'); if (c) openBill(LIST.files.find(x => x.id === c.dataset.id), MON);
 });
 window.addEventListener('DOMContentLoaded', () => {
-  if (window.AutoUpdate) window.AutoUpdate.refresh = async () => { if (SEL && BILL) await openBill(SEL, BILL.month || BILL.sheet); else { await loadYear(LIST ? LIST.year : ''); renderList(); } };
+  if (window.AutoUpdate) window.AutoUpdate.refresh = async () => { BILLS.clear(); if (SEL && BILL) await openBill(SEL, BILL.month || BILL.sheet); else { await loadYear(LIST ? LIST.year : '', true); renderList(); } };
 });
 start();
 </script>
