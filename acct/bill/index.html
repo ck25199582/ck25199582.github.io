@@ -277,9 +277,10 @@ async function openBill(f, month) {
 
 function renderBill() {
   const f = SEL, b = BILL;
+  // 上面的月份選單跟著目前看的帳單
+  if (b.month) { MON = String(b.month); $('#mo').value = MON; }
   let h = `<div class="row exp"><button class="btn sec" id="back">‹ 客戶清單</button><a class="btn sec" href="${esc(b.url)}" target="_blank" rel="noopener">開啟原檔</a></div>`;
   h += `<div class="hd"><b>${f.code ? `<span class="muted">${esc(f.code)}</span> ` : ''}${esc(f.name)}・${b.year || (f.cat === 'sr' ? '' : LIST.year)}${b.year || f.cat !== 'sr' ? ' 年 ' : ''}${b.month ? b.month + ' 月' : esc(b.sheet)}</b><span>${f.cat === 'sr' ? '散戶・' + esc(f.co || '') : esc(catName(f.cat)) + '帳單'}</span></div>`;
-  h += `<div class="sorts">月份：${b.sheets.map(s => `<button class="chip${s.name === b.sheet ? ' on' : ''}" data-m="${esc(s.name)}">${s.year ? `${s.year}/${s.month}` : s.month ? s.month + '月' : esc(s.name)}</button>`).join('')}</div>`;
   h += `<div class="sorts">顯示：<button class="chip${VIEW === 'pdf' ? ' on' : ''}" data-v="pdf">帳單格式</button><button class="chip${VIEW === 'tidy' ? ' on' : ''}" data-v="tidy">手機整理</button>${b.pdf ? '<button class="chip" id="dl">下載 PDF</button>' : ''}</div>`;
   h += VIEW === 'pdf' && b.pdf ? '<div class="pdfv" id="pdfv"><p class="msg">帳單載入中…</p></div>' : billView(b);
   $('#out').innerHTML = h;
@@ -390,7 +391,7 @@ $('#logoutBtn').onclick = () => ZGAuth.logout();
 $('#yr').addEventListener('change', async e => { try { await loadYear(e.target.value); } catch (er) { return alert(er.message); } renderList(); });
 $('#mo').addEventListener('change', e => {
   MON = e.target.value;
-  if (SEL && BILL && MON) openBill(SEL, MON); else if (!SEL) renderList();
+  if (SEL && BILL) openBill(SEL, MON); else if (!SEL) renderList();
 });
 let qt;
 $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(renderList, 200); });
