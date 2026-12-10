@@ -528,8 +528,10 @@ function stmtBox() {
   const { c, code, r, filters } = LAST;
   const name = $('#st-name').value.trim() || (c ? c.client : code);
   store.set(stKey(), name);
-  const rows = r.rows.slice().sort((a, b) => (a[0] || '').localeCompare(b[0] || '') || a[16] - b[16]); // 舊到新
-  const dates = rows.map(x => x[0]).filter(Boolean);
+  // 「全部」由新到舊；其他（未收款、已收款…）照舊由舊到新
+  const newest = STATUS === '';
+  const rows = r.rows.slice().sort((a, b) => ((a[0] || '').localeCompare(b[0] || '') || a[16] - b[16]) * (newest ? -1 : 1));
+  const dates = rows.map(x => x[0]).filter(Boolean).sort();
   const byPay = filters.by === 'pay' && (filters.from || filters.to);
   const from = byPay ? '' : (filters.from || dates[0] || ''), to = byPay ? '' : (filters.to || dates[dates.length - 1] || '');
   const kind = { unpaid: '（未收款）', paid: '（已收款）', check: '（支票未到期）' }[STATUS] || '';
