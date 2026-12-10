@@ -75,6 +75,24 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .hd{display:flex;justify-content:space-between;align-items:baseline;margin:4px 2px 10px;gap:8px}
 .hd b{font-size:16px}
 .hd span{font-size:13px;color:var(--muted)}
+/* 已付款、全部：表格排列，點一列看細節 */
+.tb{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tb .tr,.tb summary{display:grid;grid-template-columns:62px minmax(0,1fr) 64px 84px;column-gap:8px;align-items:baseline;padding:9px 12px;font-size:15px}
+.tb .tr{background:#f6f7f9;color:var(--muted);font-size:12px;padding:7px 12px;border-bottom:1px solid var(--line)}
+.tb .tr span:last-child,.tb summary .a{text-align:right}
+.tb details{border-bottom:1px solid var(--line)}
+.tb details:last-child{border-bottom:0}
+.tb summary{cursor:pointer;list-style:none}
+.tb summary::-webkit-details-marker{display:none}
+.tb details[open] summary{background:#f3f6fb}
+.tb summary .dt{color:var(--muted);font-size:13px}
+.tb summary .v{overflow-wrap:anywhere}
+.tb summary .v small{display:block;color:var(--muted);font-size:12px}
+.tb summary .m{font-size:13px}
+.tb summary .m.warn{color:var(--warn);font-weight:600}.tb summary .m.gray{color:var(--muted)}
+.tb summary .a{font-weight:700;white-space:nowrap}
+.tb .dx{padding:2px 12px 10px 82px;font-size:13px;color:var(--muted);line-height:1.7;background:#f3f6fb}
+.tb .dx b{color:var(--text);font-weight:400}
 .dg{margin-bottom:14px}
 .dg h3{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 6px;font-size:16px;color:var(--warn)}
 .dg h3 span{font-size:13px;color:var(--muted);font-weight:400}
@@ -269,10 +287,10 @@ async function runQuery(quiet) {
     const label = (PM ? (PM === '_none' ? '沒寫方式・' : PM + '・') : '') + (STATUS === 'paid' ? '已付金額' : '傳票金額');
     h += `<div class="sum"><div><b>${r.count}</b><span>筆傳票</span></div><div><b>${money(s.total)}</b><span>${label}</span></div>${STATUS === '' ? `<div><b class="warn">${money(s.pending)}</b><span>其中未兌現</span></div>` : ''}</div>`;
   }
-  if (v && STATUS !== 'pending') h += `<div class="hd"><b>${esc(v.vendor)}</b><span>依傳票日期由新到舊</span></div>`;
+  if (v && STATUS !== 'pending') h += `<div class="hd"><b>${esc(v.vendor)}</b><span>依傳票日期由新到舊，點一列看細節</span></div>`;
   if (!r.rows.length) h += `<p class="msg">${q && !v && !r.count ? '找不到這個廠商，換個寫法試試（名稱的一部分）' : STATUS === 'pending' ? '目前沒有還沒兌現的支票' : '沒有符合的傳票'}</p>`;
   if (STATUS === 'pending') h += checkList(r.rows, !v);
-  else h += '<div class="list">' + r.rows.map(x => card(x, r.today, !v)).join('') + '</div>';
+  else h += table(r.rows, r.today, !v);
   if (r.capped) h += `<p class="msg">只顯示最新 ${r.rows.length} 筆，請縮小日期範圍</p>`;
   $('#out').innerHTML = h;
 }
@@ -326,6 +344,25 @@ function card(x, today, showVendor) {
     <div class="pay">${pay}</div>
     ${x[13] ? `<div class="note">備註：${esc(x[13])}</div>` : ''}
   </div>`;
+}
+
+const roc = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? `${+s.slice(0, 4) - 1911}/${+s.slice(5, 7)}/${+s.slice(8)}` : esc(s || '');
+function table(rows, today, showVendor) {
+  if (!rows.length) return '';
+  let h = `<div class="tb"><div class="tr"><span>傳票日期</span><span>${showVendor ? '廠商' : '會計科目'}</span><span>方式</span><span>金額</span></div>`;
+  h += rows.map(x => {
+    const isCheck = x[8] === '支票', pending = isCheck && x[10] && x[10] > today;
+    const m = pending ? `<span class="m warn">支票未兌現</span>` : x[8] ? `<span class="m">${esc(x[8])}</span>` : '<span class="m gray">沒寫</span>';
+    const det = [];
+    det.push(`傳票編號 <b>${esc(x[1])}</b>`);
+    det.push(x[7] ? `發票 <b>${esc(x[7])}</b>${x[5] ? '・' + roc(x[5]) : ''}${x[6] ? '・' + esc(x[6]) : ''}` : (x[5] ? `發票 <b>${roc(x[5])}</b>` : '沒有發票'));
+    if (isCheck && x[9]) det.push(`票號 <b>${esc(x[9])}</b>`);
+    if (x[10]) det.push(`${isCheck ? '兌現日' : '付款日'} <b>${roc(x[10])}</b>`);
+    if (isCheck) det.push(x[12] ? `寄出 <b>${roc(x[12])}</b>` : '還沒寄出');
+    if (x[13]) det.push(`備註 <b>${esc(x[13])}</b>`);
+    return `<details><summary><span class="dt">${roc(x[0])}</span><span class="v">${showVendor ? `${esc(x[2])}<small>${esc(x[3])}</small>` : esc(x[3] || '—')}</span>${m}<span class="a">${money(x[4])}</span></summary><div class="dx">${det.join('<br>')}</div></details>`;
+  }).join('');
+  return h + '</div>';
 }
 
 /* 傳票日期快選 */
