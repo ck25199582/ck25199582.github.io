@@ -893,7 +893,7 @@ const ls = { get: k => { try { return JSON.parse(localStorage.getItem(k) || 'nul
 // 對帳單抬頭：兩家公司一起顯示
 const CO = { name: '正國機械工程 / 正昌交通股份 有限公司', tax: '25199582 / 07096607', addr: '新竹市中華路一段78巷26號', tel: '03-5329988' };
 /* 油料：讀「油資統計表」資料夾裡的「加油紀錄.xlsx」，依車號分組 */
-// 每筆：[日期, 車號, 油品, 數量(公升), 單價, 金額, 折讓, 備註, 發票號碼, 發票日期, 加油點]
+// 每筆：[日期, 車號, 油品, 數量(公升), 單價, 金額, 折讓, 備註, 發票號碼, 發票日期, 加油點]；折讓不顯示也不扣
 let FUEL = null;
 async function runFuel(force) {
   try {
@@ -917,7 +917,7 @@ function drawFuel() {
     (!q || [r.plate, r.orig, r.oil, r.note, r.inv, r.station].join(' ').toUpperCase().includes(q)));
   if (!rows.length) return $('#o-out').innerHTML = '<p class="msg">找不到符合的加油紀錄</p>';
   const L = rs => Math.round(rs.reduce((t, r) => t + r.liters, 0) * 100) / 100;
-  const A = rs => Math.round(rs.reduce((t, r) => t + r.amount - r.disc, 0));
+  const A = rs => Math.round(rs.reduce((t, r) => t + r.amount, 0));
   // 條列：先依車號（大車、小車、板架，停駛最後），同一台照日期新到舊
   const stop = (META && META.stop) || {};
   const CAT_ORDER = ['大車', '小車', '板架'];
@@ -929,14 +929,14 @@ function drawFuel() {
   const groups = [], gi = {};
   rows.forEach(r => { const k = r.plate || '（未填車號）'; (gi[k] || (gi[k] = (groups.push({ k, rows: [] }), groups[groups.length - 1]))).rows.push(r); });
   const open = groups.length === 1;
-  $('#o-out').innerHTML = `<div class="sum"><div><b>${money(L(rows))}</b><span>公升（共 ${money(rows.length)} 筆）</span></div><div><b>${money(A(rows))}</b><span>元（扣折讓後）</span></div></div>` +
+  $('#o-out').innerHTML = `<div class="sum"><div><b>${money(L(rows))}</b><span>公升（共 ${money(rows.length)} 筆）</span></div><div><b>${money(A(rows))}</b><span>元</span></div></div>` +
     groups.map(g => `
     <details class="vg${stop[g.k] ? ' off' : ''}"${open ? ' open' : ''}>
       <summary><span class="vh"><span class="vn">${esc(g.k)}</span>${cat(g.k) ? `<span class="tag">${esc(cat(g.k))}</span>` : ''}${stop[g.k] ? '<span class="tag">停駛</span>' : ''}
         <span class="vs">${g.rows.length} 筆・${money(L(g.rows))} 公升</span></span><span class="amt">$${money(A(g.rows))}</span></summary>
       <div class="ol"><div class="oh"><span>日期</span><span>公升</span><span>金額</span></div>${g.rows.map(r => `
-        <details><summary><span class="od">${esc(r.date)}</span><span class="od">${money(r.liters)}</span><span class="oa">${money(r.amount - r.disc)}</span></summary>
-          <div class="ox">${kv('油品', esc(r.oil))}${kv('數量', money(r.liters) + ' 公升')}${kv('單價', r.price ? money(r.price) : '')}${kv('金額', r.amount ? money(r.amount) : '')}${kv('折讓', r.disc ? money(r.disc) : '')}${kv('發票號碼', esc(r.inv) || '<i>未填</i>')}${kv('發票日期', esc(r.invDate))}${kv('加油點', esc(r.station))}${kv('原車號', r.orig !== r.plate ? esc(r.orig) : '')}${kv('備註', esc(r.note))}</div>
+        <details><summary><span class="od">${esc(r.date)}</span><span class="od">${money(r.liters)}</span><span class="oa">${money(r.amount)}</span></summary>
+          <div class="ox">${kv('油品', esc(r.oil))}${kv('數量', money(r.liters) + ' 公升')}${kv('單價', r.price ? money(r.price) : '')}${kv('金額', r.amount ? money(r.amount) : '')}${kv('發票號碼', esc(r.inv) || '<i>未填</i>')}${kv('發票日期', esc(r.invDate))}${kv('加油點', esc(r.station))}${kv('原車號', r.orig !== r.plate ? esc(r.orig) : '')}${kv('備註', esc(r.note))}</div>
         </details>`).join('')}</div>
     </details>`).join('');
 }
