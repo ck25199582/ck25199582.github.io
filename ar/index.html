@@ -36,6 +36,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .msel{width:auto;border:1px solid #cfd3d8;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:var(--text);font-family:inherit;height:auto}
 .msel.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.pm-lb{align-self:center;font-size:13px;color:var(--muted)}
 .sum{display:flex;gap:10px;margin-bottom:12px}
 .sum div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 8px;text-align:center;min-width:0}
 .sum b{display:block;font-size:21px;color:var(--pri);white-space:nowrap}
@@ -172,6 +173,7 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
         </div>
         <div class="quick" id="ym-row"></div>
         <div class="quick" id="rg-chips"></div>
+        <div class="quick" id="pm-chips"></div>
       </div>
     </div>
     <div id="out"></div>
@@ -308,11 +310,19 @@ async function runQuery(quiet) {
   const byCodeQ = q && OV.clients.some(x => x.code && x.code.toUpperCase() === q.toUpperCase());
   const c = q && !byCodeQ ? matchClient(q) : null;
   const filters = { q: c ? c.client : q, exact: c || byCodeQ ? '1' : '', status: STATUS, from: $('#from').value, to: $('#to').value, by: rangeMode() };
+  const pm = pmOn() ? PM : '';
+  if (pm) filters.kw = PM_KEY[pm]; // 先讓後台縮小範圍，回來再照「方式」欄精確篩
   let r;
   try { r = await api('ar', { filters }, quiet); }
   catch (e) { if (!quiet) $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
   if (my !== seq) return;
   setUpdated(r.updated);
+  if (pm) {
+    const rows = r.rows.filter(x => pmMatch(x, pm)), today = r.today;
+    const sum = { total: 0, unpaid: 0, unpaidN: 0, check: 0, checkN: 0 };
+    rows.forEach(x => { sum.total += x[10]; if (!x[11]) { sum.unpaid += x[10]; sum.unpaidN++; } if (x[11] && x[14] && x[14] > today && /票/.test(x[13])) { sum.check += x[10]; sum.checkN++; } });
+    r = Object.assign({}, r, { rows, count: rows.length, sum });
+  }
   const s = r.sum;
   let h = '';
   if (c && STATUS !== 'unpaid') {
@@ -391,6 +401,9 @@ function card(x, today, showClient) {
 }
 
 /* 時間快選：已收款看「收款日」（本月、上月、今年、全部）；其他看「出帳日期」 */
+const PMS = [['', '全部方式'], ['支票', '支票'], ['匯款', '匯款'], ['現金', '現金']];
+const PM_KEY = { '支票': '票', '匯款': '匯', '現金': '現' };
+let PM = '';
 const RANGES = {
   pay: [['m', '本月'], ['lm', '上月'], ['y', '今年'], ['', '全部']],
   bill: [['6m', '近半年'], ['y', '今年'], ['ly', '去年'], ['', '全部期間']]
@@ -398,6 +411,7 @@ const RANGES = {
 let RG = '';
 function rangeMode() { return STATUS === 'paid' ? 'pay' : 'bill'; }
 function drawRanges() {
+  drawPm();
   const mode = rangeMode();
   $('#lb-from').textContent = mode === 'pay' ? '收款日 從' : '出帳日期 從';
   $('#rg-chips').innerHTML = RANGES[mode].map(([k, t]) => `<button class="chip${k === RG ? ' on' : ''}" data-rg="${k}">${t}</button>`).join('');
@@ -427,6 +441,14 @@ let qt;
 $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(run, matchClient($('#q').value) ? 0 : 500); });
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(qt); $('#q').blur(); run(); } });
 $('#qClear').onclick = () => { $('#q').value = ''; run(); };
+/* 收款方式（「全部」和「已收款」才有）：支票／匯款／現金 */
+function pmOn() { return STATUS === '' || STATUS === 'paid'; }
+function pmMatch(x, pm) { return !!pm && String(x[13] || '').includes(PM_KEY[pm]); }
+function drawPm() {
+  $('#pm-chips').classList.toggle('hidden', !pmOn());
+  $('#pm-chips').innerHTML = '<span class="pm-lb">收款方式</span>' + PMS.map(([k, t]) => `<button class="chip${k === PM ? ' on' : ''}" data-pm="${k}">${t}</button>`).join('');
+}
+$('#pm-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; PM = b.dataset.pm; drawPm(); run(); });
 document.querySelectorAll('#st-chips .chip').forEach(b => b.onclick = () => {
   const before = rangeMode();
   STATUS = b.dataset.st;
@@ -534,7 +556,9 @@ function stmtBox() {
   const dates = rows.map(x => x[0]).filter(Boolean).sort();
   const byPay = filters.by === 'pay' && (filters.from || filters.to);
   const from = byPay ? '' : (filters.from || dates[0] || ''), to = byPay ? '' : (filters.to || dates[dates.length - 1] || '');
-  const kind = { unpaid: '（未收款）', paid: '（已收款）', check: '（支票未到期）' }[STATUS] || '';
+  const pm = pmOn() && PM ? PM : '';
+  const kind0 = { unpaid: '未收款', paid: '已收款', check: '支票未到期' }[STATUS] || '';
+  const kind = kind0 || pm ? `（${[kind0, pm].filter(Boolean).join('・')}）` : '';
   const s = rows.reduce((t, x) => { t.amt += x[7]; t.tax += x[8]; t.oth += x[9]; t.tot += x[10]; if (x[11]) t.paid += x[10]; else t.un += x[10]; return t; }, { amt: 0, tax: 0, oth: 0, tot: 0, paid: 0, un: 0 });
   const box = document.createElement('div'); box.id = 'stmtBox';
   box.innerHTML = `
