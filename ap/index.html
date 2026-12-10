@@ -141,6 +141,8 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
         <button class="chip" data-st="">全部</button>
       </div>
       <div id="rangeBox" class="hidden">
+        <label style="margin-top:12px">支付方式</label>
+        <div class="quick" id="pm-chips" style="margin-top:4px"></div>
         <div class="grid" style="margin-top:12px">
           <div><label for="from">傳票日期 從</label><input type="date" id="from"></div>
           <div><label for="to">到</label><input type="date" id="to"></div>
@@ -171,7 +173,7 @@ const d = s => s && /^\d{4}-\d\d-\d\d$/.test(s) ? s.replace(/-/g, '/') : esc(s |
 const md = s => s && /^\d{4}-\d\d-\d\d$/.test(s) ? `${+s.slice(5, 7)}/${+s.slice(8)}` : esc(s || '');
 const WEEK = '日一二三四五六';
 const wk = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? '（' + WEEK[new Date(s + 'T00:00:00').getDay()] + '）' : '';
-let OV = null, STATUS = 'pending', lastUpdated = 0, quietBusy = false, seq = 0;
+let OV = null, PM = '', STATUS = 'pending', lastUpdated = 0, quietBusy = false, seq = 0;
 
 async function api(action, payload = {}, quiet) {
   if (!quiet) $('#loading').style.display = 'flex';
@@ -212,15 +214,23 @@ function setUpdated(u) {
   const t = lastUpdated ? new Date(lastUpdated).toLocaleString('zh-TW', { hour12: false }) : '—';
   $('#updated').innerHTML = `資料來源：雲端硬碟「傳票登記.xlsx」${OV && OV.sheet ? `的「${esc(OV.sheet)}」工作表` : ''}。<br>電腦上存檔、雲端硬碟同步後，5 分鐘內會自動讀到新的（急的話按右上角更新按鈕）。最近讀取：${t}`;
 }
+/* 支付方式快選：照傳票登記裡實際用到的方式列出（用最多的排前面） */
+function drawMethods() {
+  const ms = (OV && OV.methods) || [];
+  if (PM && PM !== '_none' && !ms.includes(PM)) PM = '';
+  $('#pm-chips').innerHTML = [['', '全部方式'], ...ms.map(m => [m, m]), ['_none', '沒寫方式']]
+    .map(([k, t]) => `<button class="chip${k === PM ? ' on' : ''}" data-pm="${esc(k)}">${esc(t)}</button>`).join('');
+}
+const vendorMode = q => !q && STATUS === '' && !PM && !$('#from').value && !$('#to').value;
 const matchVendor = q => { const u = q.trim().toUpperCase(); return OV.vendors.find(v => v.vendor.toUpperCase() === u); };
 
 function run() {
   const q = $('#q').value.trim();
   $('#qClear').classList.toggle('hidden', !q);
   $('#rangeBox').classList.toggle('hidden', STATUS === 'pending');
-  drawRanges();
+  drawRanges(); drawMethods();
   history.replaceState(null, '', q ? '#' + encodeURIComponent(q) : location.pathname);
-  if (!q && STATUS === '' && !$('#from').value && !$('#to').value) return renderVendors();
+  if (vendorMode(q)) return renderVendors();
   return runQuery();
 }
 
@@ -244,7 +254,7 @@ function renderVendors() {
 async function runQuery(quiet) {
   const q = $('#q').value.trim(), my = ++seq;
   const v = q ? matchVendor(q) : null;
-  const filters = { q: v ? v.vendor : q, exact: v ? '1' : '', status: STATUS, from: STATUS === 'pending' ? '' : $('#from').value, to: STATUS === 'pending' ? '' : $('#to').value };
+  const filters = { q: v ? v.vendor : q, exact: v ? '1' : '', status: STATUS, from: STATUS === 'pending' ? '' : $('#from').value, to: STATUS === 'pending' ? '' : $('#to').value, method: STATUS === 'pending' ? '' : PM };
   let r;
   try { r = await api('ap', { filters }, quiet); }
   catch (e) { if (!quiet) $('#out').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
@@ -256,7 +266,7 @@ async function runQuery(quiet) {
     const n = new Set(r.rows.map(x => x[2] + '|' + (x[9] || x[1]))).size, vn = new Set(r.rows.map(x => x[2])).size;
     h += `<div class="sum"><div><b>${n}</b><span>張支票</span></div>${q ? '' : `<div><b>${vn}</b><span>家廠商</span></div>`}<div><b class="warn">${money(s.total)}</b><span>還沒兌現</span></div></div>`;
   } else {
-    const label = STATUS === 'paid' ? '已付金額' : '傳票金額';
+    const label = (PM ? (PM === '_none' ? '沒寫方式・' : PM + '・') : '') + (STATUS === 'paid' ? '已付金額' : '傳票金額');
     h += `<div class="sum"><div><b>${r.count}</b><span>筆傳票</span></div><div><b>${money(s.total)}</b><span>${label}</span></div>${STATUS === '' ? `<div><b class="warn">${money(s.pending)}</b><span>其中未兌現</span></div>` : ''}</div>`;
   }
   if (v && STATUS !== 'pending') h += `<div class="hd"><b>${esc(v.vendor)}</b><span>依傳票日期由新到舊</span></div>`;
@@ -353,6 +363,7 @@ document.querySelectorAll('#st-chips .chip').forEach(b => b.onclick = () => {
   document.querySelectorAll('#st-chips .chip').forEach(c => c.classList.toggle('on', c === b));
   run();
 });
+$('#pm-chips').addEventListener('click', e => { const b = e.target.closest('[data-pm]'); if (!b) return; PM = b.dataset.pm; run(); });
 $('#rg-chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; setRange(b.dataset.rg); run(); });
 ['#from', '#to'].forEach(id => $(id).addEventListener('change', () => { RG = null; ymClear(); drawRanges(); run(); }));
 /* 選年、選月：只選年＝整年；只選月＝今年那個月；兩個都選＝那年那月 */
@@ -389,7 +400,7 @@ async function refresh(quiet) {
   try { o = await api('apOverview', quiet ? {} : { check: true }, quiet); } finally { $('#loading div').textContent = '讀取中…'; }
   const changed = o.updated !== lastUpdated;
   OV = o; fillVendors();
-  if (changed || !quiet) { const q = $('#q').value.trim(); if (!q && STATUS === '' && !$('#from').value && !$('#to').value) renderVendors(); else await runQuery(quiet); }
+  if (changed || !quiet) { const q = $('#q').value.trim(); if (vendorMode(q)) renderVendors(); else await runQuery(quiet); }
 }
 window.addEventListener('autoupdate:data', async () => {
   if (quietBusy || $('#loading').style.display === 'flex') return;
