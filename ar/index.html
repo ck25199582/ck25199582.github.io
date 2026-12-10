@@ -36,6 +36,20 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .msel{width:auto;border:1px solid #cfd3d8;border-radius:999px;padding:6px 12px;background:#fff;font-size:14px;color:var(--text);font-family:inherit;height:auto}
 .msel.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.vw{display:flex;justify-content:flex-end;gap:6px;margin:-2px 2px 8px}
+.vw .chip{padding:4px 10px;font-size:13px}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;-webkit-overflow-scrolling:touch}
+table.tb{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+.tb th{position:sticky;top:0;background:var(--pri-soft);color:var(--pri);font-weight:600;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+.tb td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.tb tr:last-child td{border-bottom:0}
+.tb .n{text-align:right;font-variant-numeric:tabular-nums}
+.tb th.n{text-align:right}
+.tb small{color:var(--muted);margin-right:4px}
+.tb tr.no td:first-child{box-shadow:inset 4px 0 #e4572e}
+.tb tr.ok td:first-child{box-shadow:inset 4px 0 #3aa76d}
+.tb tr.warn td:first-child{box-shadow:inset 4px 0 #e0a100}
+.tb .nt{display:block;white-space:normal;min-width:120px;color:var(--muted);font-size:12px}
 .pm-lb{align-self:center;font-size:13px;color:var(--muted)}
 .sum{display:flex;gap:10px;margin-bottom:12px}
 .sum div{flex:1;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 8px;text-align:center;min-width:0}
@@ -338,7 +352,10 @@ async function runQuery(quiet) {
   if (c && STATUS !== 'check') h += `<div class="hd"><b>${c.code ? `<span>${esc(c.code)}</span> ` : ''}${esc(c.client)}</b><span>由新到舊</span></div>`;
   if (!r.rows.length) h += `<p class="msg">${q && !c ? '找不到這個客戶，換個寫法試試（名稱的一部分或編號）' : '沒有符合的帳'}</p>`;
   if (STATUS === 'check') h += checkList(r.rows, !c);
-  else h += '<div class="list">' + r.rows.map(x => card(x, r.today, !c)).join('') + '</div>';
+  else if (r.rows.length) {
+    h += `<div class="vw">${[['table', '表格'], ['card', '卡片']].map(([k, t]) => `<button class="chip${k === VIEW ? ' on' : ''}" data-view="${k}">${t}</button>`).join('')}</div>`;
+    h += VIEW === 'table' ? table(r.rows, r.today, !c) : '<div class="list">' + r.rows.map(x => card(x, r.today, !c)).join('') + '</div>';
+  }
   if (r.capped) h += `<p class="msg">只顯示最新 ${r.rows.length} 筆，請縮小日期範圍</p>`;
   $('#out').innerHTML = h;
 }
@@ -371,6 +388,18 @@ function checkList(rows, showClient) {
     h += '</div>';
   });
   return h;
+}
+
+/* 表格排列：一筆一列，欄位對齊；手機可左右滑 */
+let VIEW = localStorage.getItem('ar_view') || 'table';
+function table(rows, today, showClient) {
+  const th = ['出帳日期', showClient ? '客戶' : '', '內容', '發票號碼', '總金額', '狀態', '收款日', '方式', '支票到期'].filter(Boolean);
+  return `<div class="tw"><table class="tb"><thead><tr>${th.map(t => `<th${t === '總金額' ? ' class="n"' : ''}>${t}</th>`).join('')}</tr></thead><tbody>${rows.map(x => {
+    const isCheck = x[13].includes('票') || !!x[14], pending = x[11] && isCheck && x[14] && x[14] > today;
+    const cls = !x[11] ? 'no' : pending ? 'warn' : 'ok';
+    const st = !x[11] ? '<span class="st no">未收</span>' : pending ? '<span class="st warn">票未到期</span>' : '<span class="st ok">已收</span>';
+    return `<tr class="${cls}"><td>${d(x[0])}</td>${showClient ? `<td>${x[1] ? `<small>${esc(x[1])}</small>` : ''}${esc(x[2])}</td>` : ''}<td>${esc(x[3])}${x[15] ? `<span class="nt">${esc(x[15])}</span>` : ''}</td><td>${esc(x[5])}</td><td class="n"><b>${money(x[10])}</b></td><td>${st}</td><td>${x[12] ? d(x[12]) : ''}</td><td>${esc(x[13])}</td><td>${x[14] ? d(x[14]) : ''}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
 }
 
 // [0 出帳日, 1 編號, 2 客戶, 3 內容, 4 發票日, 5 發票號碼, 6 行, 7 金額, 8 稅金, 9 其他, 10 總金額, 11 已收, 12 收款日, 13 方式, 14 支票日期, 15 備註]
@@ -478,6 +507,8 @@ function ymClear() { ['#ym-y', '#ym-m'].forEach(s => { const e = $(s); if (e) { 
 }
 
 $('#out').addEventListener('click', e => {
+  const vw = e.target.closest('[data-view]');
+  if (vw) { VIEW = vw.dataset.view; localStorage.setItem('ar_view', VIEW); runQuery(true); return; }
   const so = e.target.closest('[data-sort]');
   if (so) { OV_SORT = so.dataset.sort; localStorage.setItem('ar_ov_sort', OV_SORT); renderOverview(); return; }
   const b = e.target.closest('.cl'); if (!b) return;
