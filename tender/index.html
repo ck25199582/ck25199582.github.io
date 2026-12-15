@@ -84,7 +84,7 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .chk input.q.auto{background:var(--pri-soft);border-color:transparent;font-weight:600;color:var(--pri)}
 .zsel .za{color:var(--muted);font-weight:400}
 .chk .lamt{display:block;font-size:13px;color:var(--pri);font-variant-numeric:tabular-nums}.chk .lamt:empty{display:none}
-.zc>small{text-align:right}.zc .zm{display:block;color:var(--pri);font-weight:600;font-variant-numeric:tabular-nums}
+.zc>small{text-align:right}.zc .zmap{flex:none;display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:3px 6px;font-size:16px;line-height:1.1;cursor:pointer}.zc .zmap small{font-size:10px;color:var(--pri)}.zc .zm{display:block;color:var(--pri);font-weight:600;font-variant-numeric:tabular-nums}
 .zsel>summary{cursor:pointer;color:var(--pri);padding:4px 0;font-weight:600}
 .zsel .zg{display:flex;justify-content:space-between;align-items:center;margin:8px 0 2px;color:var(--muted);font-size:12px}
 .zsel .zg button{border:0;background:none;color:var(--pri);font-size:12px;padding:2px 0;cursor:pointer}
@@ -706,7 +706,7 @@ function viewEdit(id, kind) {
     const on = new Set(lineZones(l).map(x => x[0] + '|' + x[1]));
     const n = zs.filter(z => on.has(z.group + '|' + z.code)).length;
     const gs = [...new Set(zs.map(z => z.group))];
-    return `<details class="zsel" data-no="${i.no}"><summary>選區塊（已選 <span class="zn">${n}</span>／${zs.length}）<span class="za">${n ? zoneSum(zs.filter(z => on.has(z.group + '|' + z.code)), i.no) : ''}</span></summary>${gs.map(g => `<div class="zg"><span>${esc(g)}</span><button type="button" data-za="${esc(g)}">全選／全不選</button></div>${zs.map((z, k) => z.group !== g ? '' : `<label class="zc"><input type="checkbox" data-zk="${k}" data-g="${esc(g)}" ${on.has(z.group + '|' + z.code) ? 'checked' : ''}><span><b>${esc(zoneCode(z))}</b>${z.note ? ` <small>${esc(z.note)}</small>` : ''}</span><small>${zonePart(z, i.no) ? area(zonePart(z, i.no)) + ' m²' : '現地丈量'}${zAmt(z, i.no) ? `<b class="zm">${money(Math.round(zAmt(z, i.no)))}</b>` : ''}</small></label>`).join('')}`).join('')}</details>`;
+    return `<details class="zsel" data-no="${i.no}"><summary>選區塊（已選 <span class="zn">${n}</span>／${zs.length}）<span class="za">${n ? zoneSum(zs.filter(z => on.has(z.group + '|' + z.code)), i.no) : ''}</span></summary>${gs.map(g => `<div class="zg"><span>${esc(g)}</span><button type="button" data-za="${esc(g)}">全選／全不選</button></div>${zs.map((z, k) => z.group !== g ? '' : `<label class="zc"><input type="checkbox" data-zk="${k}" data-g="${esc(g)}" ${on.has(z.group + '|' + z.code) ? 'checked' : ''}><span><b>${esc(zoneCode(z))}</b>${z.note ? ` <small>${esc(z.note)}</small>` : ''}</span><small>${zonePart(z, i.no) ? area(zonePart(z, i.no)) + ' m²' : '現地丈量'}${zAmt(z, i.no) ? `<b class="zm">${money(Math.round(zAmt(z, i.no)))}</b>` : ''}</small>${z.drawing ? `<button type="button" class="zmap" data-zm="${k}" title="看${esc(zoneCode(z))}在施工圖的位置">${z.pos ? '📍' : '🗺️'}<small>地圖</small></button>` : ''}</label>`).join('')}`).join('')}</details>`;
   };
   const ord = {}; docsOf(t.id).forEach(x => { if (!d || x.id !== d.id) linesOf(x.id).forEach(l => (ord[l.itemNo] = (ord[l.itemNo] || 0) + (Number(l.qty) || 0))); });
   const nextNo = autoDocNo(today(), t);
@@ -757,6 +757,8 @@ function viewEdit(id, kind) {
     r.querySelector('input[type=checkbox]').checked = !!ticked.length || !!(r.querySelector('[data-k=act]') || {}).value;
   };
   box.addEventListener('click', e => {
+    const mb = e.target.closest('[data-zm]');
+    if (mb) { e.preventDefault(); const z = ZI[mb.closest('.zsel').dataset.no][+mb.dataset.zm]; return showDrawing(t.id, z.drawing, z); }
     const b = e.target.closest('[data-za]'); if (!b) return;
     const det = b.closest('.zsel'); const cs = [...det.querySelectorAll('[data-zk]')].filter(c => c.dataset.g === b.dataset.za);
     const all = cs.every(c => c.checked); cs.forEach(c => (c.checked = !all));
