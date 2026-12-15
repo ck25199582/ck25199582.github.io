@@ -83,6 +83,8 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .zsel{margin:0 0 8px 32px;font-size:13px}
 .chk input.q.auto{background:var(--pri-soft);border-color:transparent;font-weight:600;color:var(--pri)}
 .zsel .za{color:var(--muted);font-weight:400}
+.chk .lamt{display:block;font-size:13px;color:var(--pri);font-variant-numeric:tabular-nums}.chk .lamt:empty{display:none}
+.zc>small{text-align:right}.zc .zmap{flex:none;display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:3px 6px;font-size:16px;line-height:1.1;cursor:pointer}.zc .zmap small{font-size:10px;color:var(--pri)}.zc .zm{display:block;color:var(--pri);font-weight:600;font-variant-numeric:tabular-nums}
 .zsel>summary{cursor:pointer;color:var(--pri);padding:4px 0;font-weight:600}
 .zsel .zg{display:flex;justify-content:space-between;align-items:center;margin:8px 0 2px;color:var(--muted);font-size:12px}
 .zsel .zg button{border:0;background:none;color:var(--pri);font-size:12px;padding:2px 0;cursor:pointer}
@@ -512,7 +514,7 @@ function zoneMoney(tid) {
       const it = item(tid, p.no); if (!it || !Number(it.price)) return null;
       const perHa = /公頃/.test(it.unit);
       const amt = perHa ? p.a / 10000 * Number(it.price) : (den[p.no] ? p.a / den[p.no] * Number(it.price) : 0);
-      return { name: it.name, amt, perHa };
+      return { no: p.no, name: it.name, amt, perHa };
     }).filter(Boolean);
     out.set(z, { parts, total: parts.reduce((a, x) => a + x.amt, 0) });
   });
@@ -695,14 +697,16 @@ function viewEdit(id, kind) {
   header(isNew ? `新增${t.docType}` : `修改 ${d.no}`, t.name, t.id);
   const ls = {}; if (d) linesOf(d.id).forEach(l => (ls[l.itemNo] = l));
   const ZI = {};
-  const zoneSum = (xs, no) => { const a = xs.reduce((s, z) => s + zonePart(z, no), 0); return a ? ' · 合計 ' + area(Math.round(a * 100) / 100) + ' m²' : ''; };
+  const ZM = zoneMoney(t.id);
+  const zAmt = (z, no) => { const m = ZM.get(z); const p = m && m.parts.find(x => x.no === Number(no)); return p ? p.amt : 0; };
+  const zoneSum = (xs, no) => { const a = xs.reduce((s, z) => s + zonePart(z, no), 0), m = xs.reduce((s, z) => s + zAmt(z, no), 0); return a ? ' · 合計 ' + area(Math.round(a * 100) / 100) + ' m²' + (m ? ' · ' + money(Math.round(m)) : '') : ''; };
   const zoneBox = (i, l) => {
     const zs = zonesForItem(t.id, i.no); if (zs.length < 2) return '';
     ZI[i.no] = zs;
     const on = new Set(lineZones(l).map(x => x[0] + '|' + x[1]));
     const n = zs.filter(z => on.has(z.group + '|' + z.code)).length;
     const gs = [...new Set(zs.map(z => z.group))];
-    return `<details class="zsel" data-no="${i.no}"><summary>選區塊（已選 <span class="zn">${n}</span>／${zs.length}）<span class="za">${n ? zoneSum(zs.filter(z => on.has(z.group + '|' + z.code)), i.no) : ''}</span></summary>${gs.map(g => `<div class="zg"><span>${esc(g)}</span><button type="button" data-za="${esc(g)}">全選／全不選</button></div>${zs.map((z, k) => z.group !== g ? '' : `<label class="zc"><input type="checkbox" data-zk="${k}" data-g="${esc(g)}" ${on.has(z.group + '|' + z.code) ? 'checked' : ''}><span><b>${esc(zoneCode(z))}</b>${z.note ? ` <small>${esc(z.note)}</small>` : ''}</span><small>${zonePart(z, i.no) ? area(zonePart(z, i.no)) + ' m²' : '現地丈量'}</small></label>`).join('')}`).join('')}</details>`;
+    return `<details class="zsel" data-no="${i.no}"><summary>選區塊（已選 <span class="zn">${n}</span>／${zs.length}）<span class="za">${n ? zoneSum(zs.filter(z => on.has(z.group + '|' + z.code)), i.no) : ''}</span></summary>${gs.map(g => `<div class="zg"><span>${esc(g)}</span><button type="button" data-za="${esc(g)}">全選／全不選</button></div>${zs.map((z, k) => z.group !== g ? '' : `<label class="zc"><input type="checkbox" data-zk="${k}" data-g="${esc(g)}" ${on.has(z.group + '|' + z.code) ? 'checked' : ''}><span><b>${esc(zoneCode(z))}</b>${z.note ? ` <small>${esc(z.note)}</small>` : ''}</span><small>${zonePart(z, i.no) ? area(zonePart(z, i.no)) + ' m²' : '現地丈量'}${zAmt(z, i.no) ? `<b class="zm">${money(Math.round(zAmt(z, i.no)))}</b>` : ''}</small>${z.drawing ? `<button type="button" class="zmap" data-zm="${k}" title="看${esc(zoneCode(z))}在施工圖的位置">${z.pos ? '📍' : '🗺️'}<small>地圖</small></button>` : ''}</label>`).join('')}`).join('')}</details>`;
   };
   const ord = {}; docsOf(t.id).forEach(x => { if (!d || x.id !== d.id) linesOf(x.id).forEach(l => (ord[l.itemNo] = (ord[l.itemNo] || 0) + (Number(l.qty) || 0))); });
   const nextNo = autoDocNo(today(), t);
@@ -722,7 +726,7 @@ function viewEdit(id, kind) {
     <h2>勾選品項、輸入數量（有區塊的品項勾區塊就自動算）${d ? '，驗收時填實作數量' : ''}</h2>
     <div class="card" style="padding:2px 14px" id="f_items">${itemsOf(t.id).map(i => {
       const l = ls[i.no]; const est = num(i.estQty); const left = est != null ? Math.round((est - (ord[i.no] || 0)) * 100) / 100 : null;
-      return `<div class="chk" data-no="${i.no}"><input type="checkbox" ${l ? 'checked' : ''}><div class="m">${itemLabel(i.no, i.name)}<span>${esc(i.unit)} · ${money(i.price)}${left != null ? ' · 剩 ' + left : ''}</span></div>
+      return `<div class="chk" data-no="${i.no}"><input type="checkbox" ${l ? 'checked' : ''}><div class="m">${itemLabel(i.no, i.name)}<span>${esc(i.unit)} · ${money(i.price)}${left != null ? ' · 剩 ' + left : ''}</span><b class="lamt"></b></div>
         ${zonesForItem(t.id, i.no).length > 1 ? `<input class="q auto" data-k="qty" readonly tabindex="-1" placeholder="勾區塊" value="${l ? esc(l.qty) : ''}">` : `<input class="q" data-k="qty" inputmode="decimal" placeholder="數量" value="${l ? esc(l.qty) : ''}">`}${d ? `<input class="q" data-k="act" inputmode="decimal" placeholder="實作" value="${l && l.actualQty !== '' ? esc(l.actualQty) : ''}" style="width:70px">` : ''}</div>${zoneBox(i, l)}`;
     }).join('')}</div>
     <div class="card" style="display:flex;justify-content:space-between"><span>本單金額</span><b id="f_sum">$0</b></div>
@@ -732,7 +736,8 @@ function viewEdit(id, kind) {
     let sum = 0;
     box.querySelectorAll('.chk').forEach(r => {
       const it = item(t.id, r.dataset.no); const q = num(r.querySelector('[data-k=qty]').value); const a = r.querySelector('[data-k=act]'); const av = a ? num(a.value) : null;
-      if (r.querySelector('input[type=checkbox]').checked) sum += (av != null ? av : q || 0) * (it.price || 0);
+      const on = r.querySelector('input[type=checkbox]').checked, la = on ? (av != null ? av : q || 0) * (it.price || 0) : 0;
+      sum += la; r.querySelector('.lamt').textContent = la ? '= ' + money(Math.round(la)) : '';
     });
     $('#f_sum').textContent = money(sum);
     const issue = $('#f_issue').value, days = Number($('#f_days').value) || Number(t.workDays) || 0;
@@ -752,6 +757,8 @@ function viewEdit(id, kind) {
     r.querySelector('input[type=checkbox]').checked = !!ticked.length || !!(r.querySelector('[data-k=act]') || {}).value;
   };
   box.addEventListener('click', e => {
+    const mb = e.target.closest('[data-zm]');
+    if (mb) { e.preventDefault(); const z = ZI[mb.closest('.zsel').dataset.no][+mb.dataset.zm]; return showDrawing(t.id, z.drawing, z); }
     const b = e.target.closest('[data-za]'); if (!b) return;
     const det = b.closest('.zsel'); const cs = [...det.querySelectorAll('[data-zk]')].filter(c => c.dataset.g === b.dataset.za);
     const all = cs.every(c => c.checked); cs.forEach(c => (c.checked = !all));
