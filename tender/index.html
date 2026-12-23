@@ -1047,7 +1047,7 @@ function tabExpenses(t) {
   const months = {}; xs.forEach(x => (months[x.date.slice(0, 7)] = months[x.date.slice(0, 7)] || []).push(x));
   $('#main').innerHTML = `
     <div class="btns"><a class="btn big" href="#/expnew/${t.id}">＋ 記一筆支出</a></div>
-    ${(D.expSync || []).includes(t.id) && (D.logSheets || {})[t.id] ? `<div class="btns"><a class="btn sec" href="https://docs.google.com/spreadsheets/d/${esc(D.logSheets[t.id])}/edit" target="_blank" rel="noopener">開啟雲端施作紀錄（支出分頁）</a></div>` : ''}
+    ${(D.expSync || []).includes(t.id) && (D.logSheets || {})[t.id] ? `<div class="btns"><a class="btn sec" href="https://docs.google.com/spreadsheets/d/${esc(D.logSheets[t.id])}/edit" target="_blank" rel="noopener">開啟雲端施作紀錄</a></div>` : ''}
     ${rangeBox(rk)}
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mu" style="font-size:13px">${store.get(rk) && store.get(rk) !== '|' ? '期間支出' : '累計支出'}${f ? '（' + esc(f) + '）' : ''}</span><b style="font-size:20px">${money(sumAmt(xs))}</b></div>
