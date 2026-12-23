@@ -200,6 +200,8 @@ const SHIFTS = { '日間': ['08:00', '17:00'], '夜間': ['18:00', '05:00'] };
 const NO_MACHINE = '粗工';
 const WEATHER = ['晴', '陰', '雨'];
 const EXP_CATS = ['材料', '油料', '工資', '行政費用', '雜支'];
+const GREEN_EXP_CATS = ['資產設備', '耗材', '零用'];   // 草皮（綠化）標案專用
+const expCats = tid => /^green/.test(tid) ? GREEN_EXP_CATS : EXP_CATS;
 
 let API_URL = '', PASSWORD = '';
 let D = null;          // 後端資料
@@ -1036,13 +1038,17 @@ function tabExpenses(t) {
   const rk = 'td_er_' + t.id;
   const xs = all.filter(x => (!f || x.category === f) && inRange(rk, x.date));
   const cats = {}; all.forEach(x => (cats[x.category] = (cats[x.category] || 0) + (Number(x.amount) || 0)));
+  // 草皮標案固定列出三類（沒有支出也列），其他類別依金額排在後面
+  const fixed = expCats(t.id) === GREEN_EXP_CATS ? GREEN_EXP_CATS : [];
+  fixed.forEach(c => (cats[c] = cats[c] || 0));
+  const catKeys = [...fixed, ...Object.keys(cats).filter(c => !fixed.includes(c)).sort((a, b) => cats[b] - cats[a])];
   const months = {}; xs.forEach(x => (months[x.date.slice(0, 7)] = months[x.date.slice(0, 7)] || []).push(x));
   $('#main').innerHTML = `
     <div class="btns"><a class="btn big" href="#/expnew/${t.id}">＋ 記一筆支出</a></div>
     ${rangeBox(rk)}
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mu" style="font-size:13px">${store.get(rk) && store.get(rk) !== '|' ? '期間支出' : '累計支出'}${f ? '（' + esc(f) + '）' : ''}</span><b style="font-size:20px">${money(sumAmt(xs))}</b></div>
-      <div class="chips" style="margin-top:10px">${Object.keys(cats).sort((a, b) => cats[b] - cats[a]).map(c => `<button class="chip ${c === f ? 'on' : ''}" data-c="${esc(c)}">${esc(c)} ${wan(cats[c])}</button>`).join('') || '<span class="mu" style="font-size:13px">還沒有支出紀錄</span>'}</div>
+      <div class="chips" style="margin-top:10px">${catKeys.map(c => `<button class="chip ${c === f ? 'on' : ''}" data-c="${esc(c)}">${esc(c)} ${wan(cats[c])}</button>`).join('') || '<span class="mu" style="font-size:13px">還沒有支出紀錄</span>'}</div>
     </div>
     ${Object.keys(months).sort().reverse().map(m => `<h2>${+m.slice(0, 4) - 1911} 年 ${+m.slice(5)} 月 · ${money(sumAmt(months[m]))}</h2><div class="card" style="padding:4px 14px">${months[m].map(expRow).join('')}</div>`).join('')}`;
   document.querySelectorAll('.chip[data-c]').forEach(b => (b.onclick = () => { store.set('td_ef_' + t.id, b.dataset.c === f ? '' : b.dataset.c); render(); }));
@@ -1065,7 +1071,7 @@ function viewExpense(id, kind) {
       <div class="card">
         ${fromList ? `<label style="margin-top:0">標案</label><select id="e_t">${D.tenders.map(o => `<option value="${o.id}" ${o.id === t.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>` : ''}
         <label ${fromList ? '' : 'style="margin-top:0"'}>類別</label>
-        <div class="chips" id="e_cats">${[...new Set([...EXP_CATS, ...(D.expenses || []).map(e => e.category).filter(Boolean)])].map(c => `<button type="button" class="chip ${c === v.category ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>
+        <div class="chips" id="e_cats">${[...new Set([...expCats(t.id), ...(D.expenses || []).filter(e => e.tenderId === t.id).map(e => e.category), v.category].filter(Boolean))].map(c => `<button type="button" class="chip ${c === v.category ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>
         <div class="grid2">
           <div><label>日期</label><input id="e_date" type="date" value="${esc(v.date)}"></div>
           <div><label>金額（元）</label><input id="e_amt" inputmode="numeric" value="${esc(v.amount)}" placeholder="0"></div>
@@ -1077,7 +1083,7 @@ function viewExpense(id, kind) {
         <label>備註</label><input id="e_note" value="${esc(v.note)}">
       </div>
       <div class="btns">${x ? '<button class="btn del" id="e_del">刪除</button>' : ''}<button class="btn" id="e_save">儲存</button></div>`;
-    if (fromList) $('#e_t').onchange = e => { grab(); t = tender(e.target.value); v.docId = ''; draw(); };
+    if (fromList) $('#e_t').onchange = e => { grab(); t = tender(e.target.value); v.docId = ''; if (!expCats(t.id).includes(v.category)) v.category = ''; draw(); };
     $('#e_cats').onclick = e => { if (e.target.classList.contains('chip')) { document.querySelectorAll('#e_cats .chip').forEach(c => c.classList.toggle('on', c === e.target)); dirty = true; } };
     $('#main').oninput = () => (dirty = true);
     $('#e_save').onclick = () => {
