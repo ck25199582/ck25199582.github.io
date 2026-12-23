@@ -229,6 +229,7 @@ async function api(action, payload = {}, quiet = false) {
 async function save(action, payload, then) {
   try {
     D = await api(action, payload);
+    if (D.logSyncError) toast('已儲存，但雲端施作紀錄沒寫入，下次儲存會再補寫');
     dirty = false;
     if (then) location.hash = then; else render();
     return true;
@@ -474,6 +475,7 @@ function tabLogs(t) {
   setTimeout(() => rangeAttach(rk));
   $('#main').innerHTML = `
     <div class="btns"><a class="btn big" href="#/log/${t.id}">＋ 今日日誌</a></div>
+    ${(D.logSheets || {})[t.id] ? `<div class="btns"><a class="btn sec" href="https://docs.google.com/spreadsheets/d/${esc(D.logSheets[t.id])}/edit" target="_blank" rel="noopener">開啟雲端施作紀錄</a></div>` : ''}
     ${rangeBox(rk)}
     <div class="card" style="padding:4px 14px">${logs.map(l => {
       const d = doc(l.docId); const rs = recsOf(l.docId, l.date);
@@ -933,7 +935,7 @@ function viewLog(tid, did, date, kind) {
       const logOut = { docId: st.d, date: st.date, shift: $('#l_shift').value, weather: $('#l_weather').value.trim(), content: $('#l_content').value.trim(), safety: log ? log.safety || '' : '',
         done: [...document.querySelectorAll('#l_done button.chip.on')].map(x => x.textContent.replace(/^✓ /, '')) };
       store.set('td_last_t', st.t); store.set('td_last_d', st.d);
-      api('saveLog', { log: logOut, crew: crewOut }).then(res => { D = res; dirty = false; toast(`已儲存，${nP} 人出工`); location.hash = quick ? '#/' : `#/d/${st.d}`; }).catch(e => toast(e.message));
+      api('saveLog', { log: logOut, crew: crewOut }).then(res => { D = res; dirty = false; toast(res.logSyncError ? '日誌已儲存，但雲端施作紀錄沒寫入，下次儲存會再補寫' : `已儲存，${nP} 人出工`); location.hash = quick ? '#/' : `#/d/${st.d}`; }).catch(e => toast(e.message));
     };
     if (log) $('#l_del').onclick = () => { if (confirm(`刪除 ${roc(st.date)} 的日誌？這天的出工紀錄也會從機具人員登記系統刪除。`)) save('deleteLog', { id: log.id }, `#/d/${st.d}`); };
   };
