@@ -75,6 +75,7 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .grid2>div>input,.grid2>div>select{width:100%}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid2>div{min-width:0}
+.grid3{display:grid;grid-template-columns:2fr 3fr 3fr;gap:8px}.grid3>div{min-width:0}
 .chk{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .chk:first-child{border-top:0}
 .chk>input[type=checkbox]{width:22px;height:22px;flex:none;margin:0}
@@ -1030,7 +1031,7 @@ function viewLetter(did) {
 
 function expRow(x) {
   const d = x.docId ? doc(x.docId) : null;
-  const inner = `<div class="m"><b>${esc(x.item || x.category)}</b><span>${md(x.date)} · ${esc(x.category)}${x.vendor ? ' · ' + esc(x.vendor) : ''}${d ? ' · ' + esc(d.no) : ''}${x.fuel ? ' · 來自機具人員登記' : ''}</span></div><div class="amt">${money(Number(x.amount) || 0)}</div>`;
+  const inner = `<div class="m"><b>${esc(x.item || x.category)}</b><span>${md(x.date)} · ${esc(x.category)}${num(x.price) ? ` · ${area(num(x.qty) ?? 1)} × $${area(x.price)}` : ''}${x.vendor ? ' · ' + esc(x.vendor) : ''}${d ? ' · ' + esc(d.no) : ''}${x.fuel ? ' · 來自機具人員登記' : ''}</span></div><div class="amt">${money(Number(x.amount) || 0)}</div>`;
   return x.fuel ? `<div class="row">${inner}</div>` : `<a class="row" href="#/exp/${x.id}">${inner}</a>`;
 }
 
@@ -1066,8 +1067,9 @@ function viewExpense(id, kind) {
   let t = tender(isNew ? id : x.tenderId) || tender(store.get('td_last_t')) || D.tenders[0];
   if (!t) return (location.hash = '#/');
   $('#hbtn').textContent = '取消'; $('#hbtn').href = fromList ? '#/' : `#/t/${t.id}/exp`;
-  const v = x || { date: today(), category: '', item: '', amount: '', vendor: '', docId: '', note: '' };
+  const v = x || { date: today(), category: '', item: '', qty: '', price: '', amount: '', vendor: '', docId: '', note: '' };
   const vendors = [...new Set((D.expenses || []).map(e => e.vendor).filter(Boolean))];
+  const plain = s => String(s ?? '').replace(/[,\s$]/g, '');
   const draw = () => {
     header(isNew ? '記支出' : '修改支出', t.name, fromList ? null : t.id);
     $('#main').innerHTML = `
@@ -1075,10 +1077,13 @@ function viewExpense(id, kind) {
         ${fromList ? `<label style="margin-top:0">標案</label><select id="e_t">${D.tenders.map(o => `<option value="${o.id}" ${o.id === t.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>` : ''}
         <label ${fromList ? '' : 'style="margin-top:0"'}>類別</label>
         <div class="chips" id="e_cats">${[...new Set([...expCats(t.id), ...(D.expenses || []).filter(e => e.tenderId === t.id).map(e => e.category), v.category].filter(Boolean))].map(c => `<button type="button" class="chip ${c === v.category ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>
-        <div class="grid2">
-          <div><label>日期</label><input id="e_date" type="date" value="${esc(v.date)}"></div>
+        <label>日期</label><input id="e_date" type="date" value="${esc(v.date)}">
+        <div class="grid3">
+          <div><label>數量</label><input id="e_qty" inputmode="decimal" value="${esc(v.qty)}" placeholder="1"></div>
+          <div><label>單價（元）</label><input id="e_price" inputmode="decimal" value="${esc(v.price)}" placeholder="可不填"></div>
           <div><label>金額（元）</label><input id="e_amt" inputmode="numeric" value="${esc(v.amount)}" placeholder="0"></div>
         </div>
+        <div class="mu" style="font-size:12px;margin-top:4px">填了單價會自動算金額；沒有單價就直接填金額</div>
         <label>品名／說明</label><input id="e_item" value="${esc(v.item)}" placeholder="例：怪手 PC200 租 3 天">
         <label>廠商</label><input id="e_vendor" list="e_vendors" value="${esc(v.vendor)}"><datalist id="e_vendors">${vendors.map(n => `<option>${esc(n)}</option>`).join('')}</datalist>
         <label>對應${esc(t.docType)}（可不選）</label>
@@ -1088,21 +1093,28 @@ function viewExpense(id, kind) {
       <div class="btns">${x ? '<button class="btn del" id="e_del">刪除</button>' : ''}<button class="btn" id="e_save">儲存</button></div>`;
     if (fromList) $('#e_t').onchange = e => { grab(); t = tender(e.target.value); v.docId = ''; if (!expCats(t.id).includes(v.category)) v.category = ''; draw(); };
     $('#e_cats').onclick = e => { if (e.target.classList.contains('chip')) { document.querySelectorAll('#e_cats .chip').forEach(c => c.classList.toggle('on', c === e.target)); dirty = true; } };
-    $('#main').oninput = () => (dirty = true);
+    $('#main').oninput = e => {
+      dirty = true;
+      if (e.target.id !== 'e_qty' && e.target.id !== 'e_price') return;
+      const p = plain($('#e_price').value), q = plain($('#e_qty').value);
+      if (p !== '' && isFinite(p) && isFinite(q)) $('#e_amt').value = Math.round(Number(p) * (q === '' ? 1 : Number(q)));
+    };
     $('#e_save').onclick = () => {
       grab();
-      const amt = Number(String(v.amount).replace(/[,\s$]/g, ''));
+      const amt = Number(plain(v.amount)), price = plain(v.price), qty = plain(v.qty) || (price ? '1' : '');
+      if (!isFinite(qty)) return toast('數量請填數字');
+      if (!isFinite(price)) return toast('單價請填數字');
       if (!v.category) return toast('請選類別');
       if (!amt) return toast('請輸入金額');
       store.set('td_last_t', t.id);
-      api('saveExpense', { expense: { id: x ? x.id : '', tenderId: t.id, date: v.date, category: v.category, item: v.item, amount: amt, vendor: v.vendor, docId: v.docId, note: v.note } })
+      api('saveExpense', { expense: { id: x ? x.id : '', tenderId: t.id, date: v.date, category: v.category, item: v.item, qty, price, amount: amt, vendor: v.vendor, docId: v.docId, note: v.note } })
         .then(res => { D = res; dirty = false; toast(res.logSyncError ? '支出已儲存，但雲端施作紀錄沒寫入，下次儲存會再補寫' : '已儲存'); location.hash = `#/t/${t.id}/exp`; }).catch(e => toast(e.message));
     };
     if (x) $('#e_del').onclick = () => { if (confirm('刪除這筆支出？')) save('deleteExpense', { id: x.id }, `#/t/${t.id}/exp`); };
   };
   const grab = () => {
     const on = document.querySelector('#e_cats .chip.on');
-    Object.assign(v, { category: on ? on.textContent : '', date: $('#e_date').value, amount: $('#e_amt').value.trim(), item: $('#e_item').value.trim(), vendor: $('#e_vendor').value.trim(), docId: $('#e_doc').value, note: $('#e_note').value.trim() });
+    Object.assign(v, { category: on ? on.textContent : '', date: $('#e_date').value, qty: $('#e_qty').value.trim(), price: $('#e_price').value.trim(), amount: $('#e_amt').value.trim(), item: $('#e_item').value.trim(), vendor: $('#e_vendor').value.trim(), docId: $('#e_doc').value, note: $('#e_note').value.trim() });
   };
   draw();
 }
