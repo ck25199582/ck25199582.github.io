@@ -1045,6 +1045,7 @@ function tabExpenses(t) {
   const months = {}; xs.forEach(x => (months[x.date.slice(0, 7)] = months[x.date.slice(0, 7)] || []).push(x));
   $('#main').innerHTML = `
     <div class="btns"><a class="btn big" href="#/expnew/${t.id}">＋ 記一筆支出</a></div>
+    ${(D.expSync || []).includes(t.id) && (D.logSheets || {})[t.id] ? `<div class="btns"><a class="btn sec" href="https://docs.google.com/spreadsheets/d/${esc(D.logSheets[t.id])}/edit" target="_blank" rel="noopener">開啟雲端施作紀錄（支出分頁）</a></div>` : ''}
     ${rangeBox(rk)}
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mu" style="font-size:13px">${store.get(rk) && store.get(rk) !== '|' ? '期間支出' : '累計支出'}${f ? '（' + esc(f) + '）' : ''}</span><b style="font-size:20px">${money(sumAmt(xs))}</b></div>
@@ -1093,7 +1094,7 @@ function viewExpense(id, kind) {
       if (!amt) return toast('請輸入金額');
       store.set('td_last_t', t.id);
       api('saveExpense', { expense: { id: x ? x.id : '', tenderId: t.id, date: v.date, category: v.category, item: v.item, amount: amt, vendor: v.vendor, docId: v.docId, note: v.note } })
-        .then(res => { D = res; dirty = false; toast('已儲存'); location.hash = `#/t/${t.id}/exp`; }).catch(e => toast(e.message));
+        .then(res => { D = res; dirty = false; toast(res.logSyncError ? '支出已儲存，但雲端施作紀錄沒寫入，下次儲存會再補寫' : '已儲存'); location.hash = `#/t/${t.id}/exp`; }).catch(e => toast(e.message));
     };
     if (x) $('#e_del').onclick = () => { if (confirm('刪除這筆支出？')) save('deleteExpense', { id: x.id }, `#/t/${t.id}/exp`); };
   };
