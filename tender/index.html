@@ -1029,9 +1029,15 @@ function viewLetter(did) {
 
 /* ---------- 支出 ---------- */
 
+// 支出可選的機具：機具人員登記的機具，加上這個標案登記成「資產設備」的項目
+const ASSET_CAT = '資產設備';
+function expMachines(tid) {
+  return [...new Set([...expOf(tid).filter(e => e.category === ASSET_CAT).map(e => e.item), ...D.machines.map(m => m.name)])].filter(n => n && n !== NO_MACHINE);
+}
+
 function expRow(x) {
   const d = x.docId ? doc(x.docId) : null;
-  const inner = `<div class="m"><b>${esc(x.item || x.category)}</b><span>${md(x.date)} · ${esc(x.category)}${num(x.price) ? ` · ${area(num(x.qty) ?? 1)} × $${area(x.price)}` : ''}${x.vendor ? ' · ' + esc(x.vendor) : ''}${d ? ' · ' + esc(d.no) : ''}${x.fuel ? ' · 來自機具人員登記' : ''}</span></div><div class="amt">${money(Number(x.amount) || 0)}</div>`;
+  const inner = `<div class="m"><b>${esc(x.item || x.category)}</b><span>${md(x.date)} · ${esc(x.category)}${num(x.price) ? ` · ${area(num(x.qty) ?? 1)} × $${area(x.price)}` : ''}${x.machine && !x.fuel ? ' · ' + esc(x.machine) : ''}${x.vendor ? ' · ' + esc(x.vendor) : ''}${d ? ' · ' + esc(d.no) : ''}${x.fuel ? ' · 來自機具人員登記' : ''}</span></div><div class="amt">${money(Number(x.amount) || 0)}</div>`;
   return x.fuel ? `<div class="row">${inner}</div>` : `<a class="row" href="#/exp/${x.id}">${inner}</a>`;
 }
 
@@ -1067,7 +1073,7 @@ function viewExpense(id, kind) {
   let t = tender(isNew ? id : x.tenderId) || tender(store.get('td_last_t')) || D.tenders[0];
   if (!t) return (location.hash = '#/');
   $('#hbtn').textContent = '取消'; $('#hbtn').href = fromList ? '#/' : `#/t/${t.id}/exp`;
-  const v = x || { date: today(), category: '', item: '', qty: '', price: '', amount: '', vendor: '', docId: '', note: '' };
+  const v = x || { date: today(), category: '', item: '', qty: '', price: '', amount: '', vendor: '', docId: '', machine: '', note: '' };
   const vendors = [...new Set((D.expenses || []).map(e => e.vendor).filter(Boolean))];
   const plain = s => String(s ?? '').replace(/[,\s$]/g, '');
   const draw = () => {
@@ -1085,14 +1091,19 @@ function viewExpense(id, kind) {
         </div>
         <div class="mu" style="font-size:12px;margin-top:4px">填了單價會自動算金額；沒有單價就直接填金額</div>
         <label>品名／說明</label><input id="e_item" value="${esc(v.item)}" placeholder="例：怪手 PC200 租 3 天">
+        <div id="e_mbox"><label>用在哪台機具（可不選）</label>
+        <select id="e_machine"><option value="">通用（不指定機具）</option>${[...new Set([...expMachines(t.id), v.machine].filter(Boolean))].map(n => `<option ${n === v.machine ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
         <label>廠商</label><input id="e_vendor" list="e_vendors" value="${esc(v.vendor)}"><datalist id="e_vendors">${vendors.map(n => `<option>${esc(n)}</option>`).join('')}</datalist>
         <label>對應${esc(t.docType)}（可不選）</label>
         <select id="e_doc"><option value="">不指定</option>${docsOf(t.id).map(d => `<option value="${d.id}" ${d.id === v.docId ? 'selected' : ''}>${esc(d.no)} ${esc(d.title)}</option>`).join('')}</select>
         <label>備註</label><input id="e_note" value="${esc(v.note)}">
       </div>
       <div class="btns">${x ? '<button class="btn del" id="e_del">刪除</button>' : ''}<button class="btn" id="e_save">儲存</button></div>`;
-    if (fromList) $('#e_t').onchange = e => { grab(); t = tender(e.target.value); v.docId = ''; if (!expCats(t.id).includes(v.category)) v.category = ''; draw(); };
-    $('#e_cats').onclick = e => { if (e.target.classList.contains('chip')) { document.querySelectorAll('#e_cats .chip').forEach(c => c.classList.toggle('on', c === e.target)); dirty = true; } };
+    if (fromList) $('#e_t').onchange = e => { grab(); t = tender(e.target.value); v.docId = ''; v.machine = ''; if (!expCats(t.id).includes(v.category)) v.category = ''; draw(); };
+    // 資產設備本身就是機具，不用再選
+    const showMachine = () => { const on = document.querySelector('#e_cats .chip.on'); $('#e_mbox').hidden = !!on && on.textContent === ASSET_CAT; };
+    showMachine();
+    $('#e_cats').onclick = e => { if (e.target.classList.contains('chip')) { document.querySelectorAll('#e_cats .chip').forEach(c => c.classList.toggle('on', c === e.target)); showMachine(); dirty = true; } };
     $('#main').oninput = e => {
       dirty = true;
       if (e.target.id !== 'e_qty' && e.target.id !== 'e_price') return;
@@ -1107,14 +1118,14 @@ function viewExpense(id, kind) {
       if (!v.category) return toast('請選類別');
       if (!amt) return toast('請輸入金額');
       store.set('td_last_t', t.id);
-      api('saveExpense', { expense: { id: x ? x.id : '', tenderId: t.id, date: v.date, category: v.category, item: v.item, qty, price, amount: amt, vendor: v.vendor, docId: v.docId, note: v.note } })
+      api('saveExpense', { expense: { id: x ? x.id : '', tenderId: t.id, date: v.date, category: v.category, item: v.item, qty, price, amount: amt, vendor: v.vendor, docId: v.docId, machine: v.category === ASSET_CAT ? '' : v.machine, note: v.note } })
         .then(res => { D = res; dirty = false; toast(res.logSyncError ? '支出已儲存，但雲端施作紀錄沒寫入，下次儲存會再補寫' : '已儲存'); location.hash = `#/t/${t.id}/exp`; }).catch(e => toast(e.message));
     };
     if (x) $('#e_del').onclick = () => { if (confirm('刪除這筆支出？')) save('deleteExpense', { id: x.id }, `#/t/${t.id}/exp`); };
   };
   const grab = () => {
     const on = document.querySelector('#e_cats .chip.on');
-    Object.assign(v, { category: on ? on.textContent : '', date: $('#e_date').value, qty: $('#e_qty').value.trim(), price: $('#e_price').value.trim(), amount: $('#e_amt').value.trim(), item: $('#e_item').value.trim(), vendor: $('#e_vendor').value.trim(), docId: $('#e_doc').value, note: $('#e_note').value.trim() });
+    Object.assign(v, { category: on ? on.textContent : '', date: $('#e_date').value, qty: $('#e_qty').value.trim(), price: $('#e_price').value.trim(), amount: $('#e_amt').value.trim(), item: $('#e_item').value.trim(), vendor: $('#e_vendor').value.trim(), docId: $('#e_doc').value, machine: $('#e_machine').value, note: $('#e_note').value.trim() });
   };
   draw();
 }
