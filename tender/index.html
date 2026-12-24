@@ -77,6 +77,18 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .grid2>div{min-width:0}
 .grid3{display:grid;grid-template-columns:2fr 3fr 3fr;gap:8px}.grid3>div{min-width:0}
 .wide{max-width:1000px}
+.xb .btn{padding:12px 6px}
+.xts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:12px 0}
+.xt{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-family:inherit;color:inherit;cursor:pointer}
+.xt span,.xt small{display:block;font-size:13px;color:var(--muted)}.xt b{display:block;font-size:19px;margin:2px 0;font-variant-numeric:tabular-nums}
+.xt.on{border-color:var(--pri);background:var(--pri-soft)}.xt.on span{color:var(--pri);font-weight:600}
+.xg{padding:0 14px}
+.xh{display:flex;align-items:baseline;gap:8px;padding:12px 0 10px}.xh small{color:var(--muted)}.xh .a{margin-left:auto;font-variant-numeric:tabular-nums}
+.xl{display:grid;grid-template-columns:44px 1fr auto;gap:4px 8px;padding:10px 0;border-top:1px solid var(--line);text-decoration:none;color:inherit;align-items:baseline}
+.xl .d{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}.xl .n{min-width:0}.xl .n small{color:var(--muted);margin-left:6px}
+.xl .a{grid-row:1;grid-column:3;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.xl .tags{grid-row:2;grid-column:2/4;display:flex;flex-wrap:wrap;gap:2px 10px;font-size:13px;color:var(--muted);align-items:center}.xl .tags>:empty{display:none}
+@media (min-width:760px){.xl{grid-template-columns:52px 84px 3fr 2fr 1.4fr 1.2fr 110px;gap:12px;padding:9px 0}.xl .tags{display:contents}.xl .tags>*{font-size:14px;color:var(--muted)}.xl .tags>:empty{display:block}.xl .d{order:1}.xl .c{order:2}.xl .n{order:3}.xl .g{order:4}.xl .q{order:5;text-align:right}.xl .v{order:6}.xl .a{order:7;grid-area:auto}}
 .bcom{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 8px}.bcom>div{min-width:0}
 .brow{display:grid;grid-template-columns:repeat(6,1fr) 34px;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
 .brow input,.brow select{padding:8px;min-height:40px;font-size:16px}
@@ -1095,28 +1107,55 @@ function expRow(x) {
   return x.fuel ? `<div class="row">${inner}</div>` : `<a class="row" href="#/exp/${x.id}">${inner}</a>`;
 }
 
+const CAT_TONE = { 資產設備: 's1', 材料: 's1', 耗材: 's2', 油料: 's2', 零用: 's3', 工資: 's3' };
+const catPill = c => `<span class="pill ${CAT_TONE[c] || 's0'}">${esc(c)}</span>`;
+// 資產設備算在它自己那台，這樣依機具看時，買機具和後來的耗材會在同一組
+const expMachineOf = x => (x.category === ASSET_CAT ? x.item : x.machine) || '';
+const EXP_GROUPS = {
+  month: { label: '依月份', key: x => x.date.slice(0, 7), title: k => `${+k.slice(0, 4) - 1911} 年 ${+k.slice(5)} 月` },
+  machine: { label: '依機具', key: expMachineOf, title: k => k || '通用／沒指定機具' },
+  vendor: { label: '依廠商', key: x => x.vendor || '', title: k => k || '沒填廠商' },
+};
+
+/** 支出分頁的一列；prev 是上一列，同一天就不重複印日期 */
+function expLine(x, prev, by) {
+  const d = x.docId ? doc(x.docId) : null, mach = x.category === ASSET_CAT ? '' : x.machine;
+  const inner = `<span class="d">${prev && prev.date === x.date ? '' : md(x.date)}</span>
+    <span class="n"><b>${esc(x.item || x.category)}</b>${[x.note, d && d.no, x.fuel && '來自機具人員登記'].filter(Boolean).map(v => `<small>${esc(v)}</small>`).join('')}</span>
+    <span class="tags"><span class="c">${catPill(x.category)}</span><span class="g">${by === 'machine' ? '' : esc(mach)}</span><span class="q">${num(x.price) ? `${area(num(x.qty) ?? 1)} × $${area(x.price)}` : ''}</span><span class="v">${by === 'vendor' ? '' : esc(x.vendor)}</span></span>
+    <span class="a">${money(Number(x.amount) || 0)}</span>`;
+  return x.fuel ? `<div class="xl">${inner}</div>` : `<a class="xl" href="#/exp/${x.id}">${inner}</a>`;
+}
+
 function tabExpenses(t) {
-  const all = expOf(t.id);
-  const f = store.get('td_ef_' + t.id) || '';
-  const rk = 'td_er_' + t.id;
-  const xs = all.filter(x => (!f || x.category === f) && inRange(rk, x.date));
-  const cats = {}; all.forEach(x => (cats[x.category] = (cats[x.category] || 0) + (Number(x.amount) || 0)));
-  // 草皮標案固定列出三類（沒有支出也列），其他類別依金額排在後面
+  const fk = 'td_ef_' + t.id, rk = 'td_er_' + t.id, gk = 'td_eg_' + t.id;
+  const f = store.get(fk) || '', range = store.get(rk) || '|', by = EXP_GROUPS[store.get(gk)] ? store.get(gk) : 'month';
+  const inTime = expOf(t.id).filter(x => inRange(rk, x.date)), xs = inTime.filter(x => !f || x.category === f);
+  const cats = {}; inTime.forEach(x => (cats[x.category] = cats[x.category] || []).push(x));
+  // 草皮標案固定列出三類（沒有支出也列），其他類別依金額排在後面；選到的類別就算這段期間沒有支出也要列，才取消得掉
   const fixed = expCats(t.id) === GREEN_EXP_CATS ? GREEN_EXP_CATS : [];
-  fixed.forEach(c => (cats[c] = cats[c] || 0));
-  const catKeys = [...fixed, ...Object.keys(cats).filter(c => !fixed.includes(c)).sort((a, b) => cats[b] - cats[a])];
-  const months = {}; xs.forEach(x => (months[x.date.slice(0, 7)] = months[x.date.slice(0, 7)] || []).push(x));
+  const catKeys = [...fixed, ...Object.keys(cats).filter(c => !fixed.includes(c)).sort((a, b) => sumAmt(cats[b]) - sumAmt(cats[a]))];
+  if (f && !catKeys.includes(f)) catKeys.push(f);
+  const G = EXP_GROUPS[by], groups = {}; xs.forEach(x => (groups[G.key(x)] = groups[G.key(x)] || []).push(x));
+  // 月份新的在前；機具、廠商花最多的在前，沒指定的放最後
+  const keys = Object.keys(groups).sort((a, b) => by === 'month' ? b.localeCompare(a) : !a - !b || sumAmt(groups[b]) - sumAmt(groups[a]));
+  const y = +today().slice(0, 4), m = +today().slice(5, 7), pad = n => String(n).padStart(2, '0');
+  const month = (y, m) => `${y}-${pad(m)}-01|${y}-${pad(m)}-${new Date(y, m, 0).getDate()}`;
+  const spans = [['全部期間', '|'], ['本月', month(y, m)], ['上個月', m === 1 ? month(y - 1, 12) : month(y, m - 1)]];
+  const custom = !spans.some(s => s[1] === range);
+  const tile = (c, list, label) => `<button type="button" class="xt ${c === f ? 'on' : ''}" data-c="${esc(c)}"><span>${label}</span><b>${money(sumAmt(list))}</b><small>${list.length} 筆</small></button>`;
+  $('#main').classList.add('wide');
   $('#main').innerHTML = `
-    <div class="btns"><a class="btn big" href="#/expnew/${t.id}">＋ 記一筆支出</a></div>
-    <div class="btns"><a class="btn sec" href="#/expbatch/${t.id}">批次輸入</a><a class="btn sec" href="#/expedit/${t.id}">批次修改</a></div>
-    ${(D.expSync || []).includes(t.id) && (D.logSheets || {})[t.id] ? `<div class="btns"><a class="btn sec" href="https://docs.google.com/spreadsheets/d/${esc(D.logSheets[t.id])}/edit" target="_blank" rel="noopener">開啟雲端施作紀錄</a></div>` : ''}
-    ${rangeBox(rk)}
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="mu" style="font-size:13px">${store.get(rk) && store.get(rk) !== '|' ? '期間支出' : '累計支出'}${f ? '（' + esc(f) + '）' : ''}</span><b style="font-size:20px">${money(sumAmt(xs))}</b></div>
-      <div class="chips" style="margin-top:10px">${catKeys.map(c => `<button class="chip ${c === f ? 'on' : ''}" data-c="${esc(c)}">${esc(c)} ${wan(cats[c])}</button>`).join('') || '<span class="mu" style="font-size:13px">還沒有支出紀錄</span>'}</div>
-    </div>
-    ${Object.keys(months).sort().reverse().map(m => `<h2>${+m.slice(0, 4) - 1911} 年 ${+m.slice(5)} 月 · ${money(sumAmt(months[m]))}</h2><div class="card" style="padding:4px 14px">${months[m].map(expRow).join('')}</div>`).join('')}`;
-  document.querySelectorAll('.chip[data-c]').forEach(b => (b.onclick = () => { store.set('td_ef_' + t.id, b.dataset.c === f ? '' : b.dataset.c); render(); }));
+    <div class="btns xb"><a class="btn" href="#/expnew/${t.id}">＋ 記一筆</a><a class="btn sec" href="#/expbatch/${t.id}">批次輸入</a><a class="btn sec" href="#/expedit/${t.id}">批次修改</a></div>
+    <div class="chips" id="x_span">${spans.map(([n, v]) => `<button type="button" class="chip ${v === range ? 'on' : ''}" data-v="${v}">${n}</button>`).join('')}<button type="button" class="chip ${custom ? 'on' : ''}" data-v="">自訂日期</button></div>
+    <div id="x_range" ${custom ? '' : 'hidden'} style="margin-top:8px">${rangeBox(rk)}</div>
+    <div class="xts">${tile('', inTime, '全部支出')}${catKeys.map(c => tile(c, cats[c] || [], esc(c))).join('')}</div>
+    <div class="seg" id="x_by">${Object.keys(EXP_GROUPS).map(k => `<a href="#" class="${k === by ? 'on' : ''}" data-g="${k}">${EXP_GROUPS[k].label}</a>`).join('')}</div>
+    ${keys.map(k => `<div class="card xg"><div class="xh"><b>${esc(G.title(k))}</b><small>${groups[k].length} 筆</small><b class="a">${money(sumAmt(groups[k]))}</b></div>${groups[k].map((x, i) => expLine(x, groups[k][i - 1], by)).join('')}</div>`).join('') || `<div class="card empty">${f || range !== '|' ? '這個條件沒有支出' : '還沒有支出紀錄'}</div>`}
+    ${(D.expSync || []).includes(t.id) && (D.logSheets || {})[t.id] ? `<div style="text-align:center;margin:16px 0"><a href="https://docs.google.com/spreadsheets/d/${esc(D.logSheets[t.id])}/edit" target="_blank" rel="noopener" style="color:var(--pri);font-size:14px">開啟雲端施作紀錄</a></div>` : ''}`;
+  document.querySelectorAll('.xt').forEach(b => (b.onclick = () => { store.set(fk, b.dataset.c === f ? '' : b.dataset.c); render(); }));
+  document.querySelectorAll('#x_by a').forEach(a => (a.onclick = e => { e.preventDefault(); store.set(gk, a.dataset.g); render(); }));
+  document.querySelectorAll('#x_span .chip').forEach(b => (b.onclick = () => { if (b.dataset.v) { store.set(rk, b.dataset.v); render(); } else $('#x_range').hidden = !$('#x_range').hidden; }));
   rangeAttach(rk);
 }
 
