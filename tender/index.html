@@ -1070,10 +1070,11 @@ function viewLetter(did) {
 
 /* ---------- 支出 ---------- */
 
-// 支出可選的機具：機具人員登記的機具，加上這個標案登記成「資產設備」的項目
+// 支出可選的機具：同機種共用（只有草皮標案）、這個標案登記成「資產設備」的項目、機具人員登記的機具
+const GREEN_SHARED = ['背負式割草機（共用）', '乘坐式割草機（共用）'];
 const ASSET_CAT = '資產設備';
 function expMachines(tid) {
-  return [...new Set([...expOf(tid).filter(e => e.category === ASSET_CAT).map(e => e.item), ...D.machines.map(m => m.name)])].filter(n => n && n !== NO_MACHINE);
+  return [...new Set([...(expCats(tid) === GREEN_EXP_CATS ? GREEN_SHARED : []), ...expOf(tid).filter(e => e.category === ASSET_CAT).map(e => e.item), ...D.machines.map(m => m.name)])].filter(n => n && n !== NO_MACHINE);
 }
 
 function expRow(x) {
@@ -1133,7 +1134,8 @@ function viewExpense(id, kind) {
         <div class="mu" style="font-size:12px;margin-top:4px">填了單價會自動算金額；沒有單價就直接填金額</div>
         <label>品名／說明</label><input id="e_item" value="${esc(v.item)}" placeholder="例：怪手 PC200 租 3 天">
         <div id="e_mbox"><label>用在哪台機具（可不選）</label>
-        <select id="e_machine"><option value="">通用（不指定機具）</option>${[...new Set([...expMachines(t.id), v.machine].filter(Boolean))].map(n => `<option ${n === v.machine ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+        <select id="e_machine"><option value="">通用（什麼機具都能用）</option>${[...new Set([...expMachines(t.id), v.machine].filter(Boolean))].map(n => `<option ${n === v.machine ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        ${expCats(t.id) === GREEN_EXP_CATS ? '<div class="mu" style="font-size:12px;margin-top:4px">只有一台能用就選那台；同機種都能用選「共用」；都能用選「通用」</div>' : ''}</div>
         <label>廠商</label><input id="e_vendor" list="e_vendors" value="${esc(v.vendor)}"><datalist id="e_vendors">${vendors.map(n => `<option>${esc(n)}</option>`).join('')}</datalist>
         <label>對應${esc(t.docType)}（可不選）</label>
         <select id="e_doc"><option value="">不指定</option>${docsOf(t.id).map(d => `<option value="${d.id}" ${d.id === v.docId ? 'selected' : ''}>${esc(d.no)} ${esc(d.title)}</option>`).join('')}</select>
