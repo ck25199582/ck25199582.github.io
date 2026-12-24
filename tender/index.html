@@ -1127,18 +1127,21 @@ function expLine(x, prev, by) {
   return x.fuel ? `<div class="xl">${inner}</div>` : `<a class="xl" href="#/exp/${x.id}">${inner}</a>`;
 }
 
+// 搜尋字只留在這次開啟，換標案就清掉
+let expQuery = { tid: '', q: '' };
+const searchKey = v => String(v ?? '').normalize('NFKC').toLowerCase().replace(/[,$]/g, '');
+/** 每個詞（空白分開）都要出現在品名、類別、機具、廠商、備註、單據、日期或金額裡 */
+function expMatch(x, words) {
+  if (!words.length) return true;
+  const d = x.docId ? doc(x.docId) : null;
+  const text = searchKey([x.item, x.category, x.machine || (x.category === ASSET_CAT ? '' : '通用'), x.vendor, x.note, d && d.no, d && d.title, x.date, md(x.date), x.price, x.amount].filter(Boolean).join('\n'));
+  return words.every(w => text.includes(w));
+}
+
 function tabExpenses(t) {
   const fk = 'td_ef_' + t.id, rk = 'td_er_' + t.id, gk = 'td_eg_' + t.id;
   const f = store.get(fk) || '', range = store.get(rk) || '|', by = EXP_GROUPS[store.get(gk)] ? store.get(gk) : 'month';
-  const inTime = expOf(t.id).filter(x => inRange(rk, x.date)), xs = inTime.filter(x => !f || x.category === f);
-  const cats = {}; inTime.forEach(x => (cats[x.category] = cats[x.category] || []).push(x));
-  // 草皮標案固定列出三類（沒有支出也列），其他類別依金額排在後面；選到的類別就算這段期間沒有支出也要列，才取消得掉
-  const fixed = expCats(t.id) === GREEN_EXP_CATS ? GREEN_EXP_CATS : [];
-  const catKeys = [...fixed, ...Object.keys(cats).filter(c => !fixed.includes(c)).sort((a, b) => sumAmt(cats[b]) - sumAmt(cats[a]))];
-  if (f && !catKeys.includes(f)) catKeys.push(f);
-  const G = EXP_GROUPS[by], groups = {}; xs.forEach(x => (groups[G.key(x)] = groups[G.key(x)] || []).push(x));
-  // 月份新的在前；機具、廠商花最多的在前，沒指定的放最後
-  const keys = Object.keys(groups).sort((a, b) => by === 'month' ? b.localeCompare(a) : !a - !b || sumAmt(groups[b]) - sumAmt(groups[a]));
+  if (expQuery.tid !== t.id) expQuery = { tid: t.id, q: '' };
   const y = +today().slice(0, 4), m = +today().slice(5, 7), pad = n => String(n).padStart(2, '0');
   const month = (y, m) => `${y}-${pad(m)}-01|${y}-${pad(m)}-${new Date(y, m, 0).getDate()}`;
   const spans = [['全部期間', '|'], ['本月', month(y, m)], ['上個月', m === 1 ? month(y - 1, 12) : month(y, m - 1)]];
@@ -1149,11 +1152,31 @@ function tabExpenses(t) {
     <div class="btns xb"><a class="btn" href="#/expnew/${t.id}">＋ 記一筆</a><a class="btn sec" href="#/expbatch/${t.id}">批次輸入</a><a class="btn sec" href="#/expedit/${t.id}">批次修改</a></div>
     <div class="chips" id="x_span">${spans.map(([n, v]) => `<button type="button" class="chip ${v === range ? 'on' : ''}" data-v="${v}">${n}</button>`).join('')}<button type="button" class="chip ${custom ? 'on' : ''}" data-v="">自訂日期</button></div>
     <div id="x_range" ${custom ? '' : 'hidden'} style="margin-top:8px">${rangeBox(rk)}</div>
-    <div class="xts">${tile('', inTime, '全部支出')}${catKeys.map(c => tile(c, cats[c] || [], esc(c))).join('')}</div>
+    <input id="x_q" type="search" enterkeyhint="search" autocomplete="off" aria-label="搜尋支出" placeholder="搜尋品名、機具、廠商、備註、金額" value="${esc(expQuery.q)}" style="margin-top:10px">
+    <div class="xts" id="x_tiles"></div>
     <div class="seg" id="x_by">${Object.keys(EXP_GROUPS).map(k => `<a href="#" class="${k === by ? 'on' : ''}" data-g="${k}">${EXP_GROUPS[k].label}</a>`).join('')}</div>
-    ${keys.map(k => `<div class="card xg"><div class="xh"><b>${esc(G.title(k))}</b><small>${groups[k].length} 筆</small><b class="a">${money(sumAmt(groups[k]))}</b></div>${groups[k].map((x, i) => expLine(x, groups[k][i - 1], by)).join('')}</div>`).join('') || `<div class="card empty">${f || range !== '|' ? '這個條件沒有支出' : '還沒有支出紀錄'}</div>`}
+    <div id="x_list"></div>
     ${(D.expSync || []).includes(t.id) && (D.logSheets || {})[t.id] ? `<div style="text-align:center;margin:16px 0"><a href="https://docs.google.com/spreadsheets/d/${esc(D.logSheets[t.id])}/edit" target="_blank" rel="noopener" style="color:var(--pri);font-size:14px">開啟雲端施作紀錄</a></div>` : ''}`;
-  document.querySelectorAll('.xt').forEach(b => (b.onclick = () => { store.set(fk, b.dataset.c === f ? '' : b.dataset.c); render(); }));
+  // 打字時只重畫金額方塊和明細，搜尋框不動，游標才不會跑掉
+  const draw = () => {
+    const words = searchKey(expQuery.q).split(/\s+/).filter(Boolean);
+    const inTime = expOf(t.id).filter(x => inRange(rk, x.date) && expMatch(x, words)), xs = inTime.filter(x => !f || x.category === f);
+    const cats = {}; inTime.forEach(x => (cats[x.category] = cats[x.category] || []).push(x));
+    // 草皮標案固定列出三類（沒有支出也列），其他類別依金額排在後面；選到的類別就算這段期間沒有支出也要列，才取消得掉
+    const fixed = expCats(t.id) === GREEN_EXP_CATS ? GREEN_EXP_CATS : [];
+    const catKeys = [...fixed, ...Object.keys(cats).filter(c => !fixed.includes(c)).sort((a, b) => sumAmt(cats[b]) - sumAmt(cats[a]))];
+    if (f && !catKeys.includes(f)) catKeys.push(f);
+    const G = EXP_GROUPS[by], groups = {}; xs.forEach(x => (groups[G.key(x)] = groups[G.key(x)] || []).push(x));
+    // 月份新的在前；機具、廠商花最多的在前，沒指定的放最後
+    const keys = Object.keys(groups).sort((a, b) => by === 'month' ? b.localeCompare(a) : !a - !b || sumAmt(groups[b]) - sumAmt(groups[a]));
+    $('#x_tiles').innerHTML = tile('', inTime, words.length ? '搜尋結果' : '全部支出') + catKeys.map(c => tile(c, cats[c] || [], esc(c))).join('');
+    $('#x_list').innerHTML = `${keys.map(k => `<div class="card xg"><div class="xh"><b>${esc(G.title(k))}</b><small>${groups[k].length} 筆</small><b class="a">${money(sumAmt(groups[k]))}</b></div>${groups[k].map((x, i) => expLine(x, groups[k][i - 1], by)).join('')}</div>`).join('') || `<div class="card empty">${f || words.length || range !== '|' ? '這個條件沒有支出' : '還沒有支出紀錄'}</div>`}`;
+    document.querySelectorAll('.xt').forEach(b => (b.onclick = () => { store.set(fk, b.dataset.c === f ? '' : b.dataset.c); render(); }));
+  };
+  draw();
+  const search = e => { e.stopPropagation(); if (e.isComposing) return; expQuery.q = e.target.value; draw(); };   // 注音還沒選字前先不搜
+  $('#x_q').addEventListener('input', search);
+  $('#x_q').addEventListener('compositionend', search);
   document.querySelectorAll('#x_by a').forEach(a => (a.onclick = e => { e.preventDefault(); store.set(gk, a.dataset.g); render(); }));
   document.querySelectorAll('#x_span .chip').forEach(b => (b.onclick = () => { if (b.dataset.v) { store.set(rk, b.dataset.v); render(); } else $('#x_range').hidden = !$('#x_range').hidden; }));
   rangeAttach(rk);
