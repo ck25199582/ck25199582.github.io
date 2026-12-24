@@ -239,6 +239,28 @@ async function save(action, payload, then) {
   } catch (e) { toast(e.message); return false; }
 }
 
+/* ---------- 人員、機具名單（機具人員登記系統） ---------- */
+
+let onLists = null;    // 目前的表單收到新名單時要做的事；只更新選項，不動已填的內容
+
+async function refreshLists() {
+  try {
+    const { people, machines } = await api('lists', {}, true);
+    if (!D || !people || !machines) return;
+    D.people = people; D.machines = machines;
+    if (onLists) onLists();
+  } catch (e) {}   // 抓不到就沿用手上的名單
+}
+
+/** 換掉下拉選單的選項、保留目前選的；第一個空白選項（如「通用」）留著 */
+function syncOptions(sel, names) {
+  const v = sel.value, blank = [...sel.options].find(o => !o.value);
+  const list = [...new Set([...names, v].filter(Boolean))];
+  if (list.join('\n') === [...sel.options].map(o => o.value).filter(Boolean).join('\n')) return;
+  sel.replaceChildren(...(blank ? [blank] : []), ...list.map(n => new Option(n, n)));
+  sel.value = v;
+}
+
 /* ---------- 資料整理 ---------- */
 
 const tender = id => D.tenders.find(t => t.id === id);
@@ -325,6 +347,7 @@ const R = { list: viewList, quick: viewLog, t: viewTender, d: viewDoc, new: view
 function route() { const h = location.hash.replace(/^#\/?/, ''); return h ? h.split('/').map(decodeURIComponent) : ['list']; }
 
 function render() {
+  onLists = null;
   if (!D) return;
   const r = route();
   const fn = R[r[0]] || viewList;
@@ -845,7 +868,8 @@ function viewLog(tid, did, date, kind) {
     const dayKey = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || '';
     const dayAreas = dayKey ? dayKey.split('、') : [];
     const ovOf = c => c && areasOf(c).join('、') !== dayKey ? areasOf(c) : null;
-    const machines = [NO_MACHINE, ...D.machines.map(m => m.name).filter(n => n !== NO_MACHINE)];
+    const machineNames = () => [NO_MACHINE, ...D.machines.map(m => m.name).filter(n => n !== NO_MACHINE)];
+    let machines = machineNames();
     const opt = (list, v) => list.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('') + (v && !list.includes(v) ? `<option selected>${esc(v)}</option>` : '');
     // 一列出工：seg=true 是同一人的第 2、3 段時間（不同區域）
     const crewRow = (n, c, seg, s1, e1, m1) => { const s0 = s1 || (c ? c.start : ds), e0 = e1 || (c ? c.end : de);
@@ -897,6 +921,22 @@ function viewLog(tid, did, date, kind) {
       if (!on) while (c.nextElementSibling && c.nextElementSibling.classList.contains('seg')) c.nextElementSibling.remove(); };
     const cntLabel = () => { const n = document.querySelectorAll('#l_who .chip.on').length; $('#l_cnt').textContent = n ? n + ' 人' : '（點名字加入）'; };
     cntLabel();
+    onLists = () => {
+      machines = machineNames();
+      document.querySelectorAll('#l_crew [data-k=machine]').forEach(s => syncOptions(s, machines));
+      const names = D.people.map(p => p.name);
+      const mainRow = n => [...document.querySelectorAll('#l_crew .crew:not(.seg)')].find(x => x.dataset.p === n);
+      document.querySelectorAll('#l_who .chip').forEach(c => { if (!c.classList.contains('on') && !names.includes(c.dataset.p)) { mainRow(c.dataset.p)?.remove(); c.remove(); } });
+      const have = [...document.querySelectorAll('#l_who .chip')].map(c => c.dataset.p);
+      names.filter(n => !have.includes(n)).forEach(n => {
+        $('#l_who .empty')?.remove();
+        $('#l_who').insertAdjacentHTML('beforeend', `<button type="button" class="chip" data-p="${esc(n)}">${esc(n)}</button>`);
+        $('#l_crew').insertAdjacentHTML('beforeend', crewRow(n, null, false));
+        const row = $('#l_crew').lastElementChild, [s, en] = SHIFTS[$('#l_shift').value] || [ds, de];
+        row.querySelector('[data-k=start]').value = s; row.querySelector('[data-k=end]').value = en;
+        tmLabel(row); abLabel(row);
+      });
+    };
     $('#l_who').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; b.classList.toggle('on');
       const c = [...document.querySelectorAll('#l_crew .crew:not(.seg)')].find(x => x.dataset.p === b.dataset.p); if (c) setOn(c, b.classList.contains('on')); cntLabel(); dirty = true; };
     const tmLabel = c => (c.querySelector('.tm').textContent = c.querySelector('[data-k=start]').value + '–' + c.querySelector('[data-k=end]').value);
@@ -943,6 +983,7 @@ function viewLog(tid, did, date, kind) {
     if (log) $('#l_del').onclick = () => { if (confirm(`刪除 ${roc(st.date)} 的日誌？這天的出工紀錄也會從機具人員登記系統刪除。`)) save('deleteLog', { id: log.id }, `#/d/${st.d}`); };
   };
   draw();
+  refreshLists();
 }
 
 /* ---------- 驗收函 ---------- */
@@ -1103,6 +1144,7 @@ function viewExpense(id, kind) {
     // 資產設備本身就是機具，不用再選
     const showMachine = () => { const on = document.querySelector('#e_cats .chip.on'); $('#e_mbox').hidden = !!on && on.textContent === ASSET_CAT; };
     showMachine();
+    onLists = () => syncOptions($('#e_machine'), expMachines(t.id));
     $('#e_cats').onclick = e => { if (e.target.classList.contains('chip')) { document.querySelectorAll('#e_cats .chip').forEach(c => c.classList.toggle('on', c === e.target)); showMachine(); dirty = true; } };
     $('#main').oninput = e => {
       dirty = true;
@@ -1128,6 +1170,7 @@ function viewExpense(id, kind) {
     Object.assign(v, { category: on ? on.textContent : '', date: $('#e_date').value, qty: $('#e_qty').value.trim(), price: $('#e_price').value.trim(), amount: $('#e_amt').value.trim(), item: $('#e_item').value.trim(), vendor: $('#e_vendor').value.trim(), docId: $('#e_doc').value, machine: $('#e_machine').value, note: $('#e_note').value.trim() });
   };
   draw();
+  refreshLists();
 }
 
 /* ---------- 登入 ---------- */
@@ -1166,7 +1209,9 @@ window.AutoUpdate = window.AutoUpdate || {};
 window.AutoUpdate.canReload = () => !dirty;
 window.addEventListener('autoupdate:data', async () => {
   if (!D || !PASSWORD) return;
-  const r = route()[0]; if (r === 'new' || r === 'edit' || r === 'log' || r === 'quick' || r === 'letter' || r === 'exp' || r === 'expnew') return;
+  const r = route()[0];
+  if (r === 'log' || r === 'quick' || r === 'exp' || r === 'expnew') return refreshLists();   // 填表中只更新名單
+  if (r === 'new' || r === 'edit' || r === 'letter') return;
   try { D = await api('getAll', {}, true); if (!dirty && !document.activeElement.matches('input,textarea,select')) { const y = scrollY; render(); scrollTo(0, y); } } catch (e) {}
 });
 
