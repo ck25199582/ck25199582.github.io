@@ -222,7 +222,7 @@ const SHIFTS = { '日間': ['08:00', '17:00'], '夜間': ['18:00', '05:00'] };
 const NO_MACHINE = '粗工';
 const WEATHER = ['晴', '陰', '雨'];
 const EXP_CATS = ['材料', '油料', '工資', '行政費用', '雜支'];
-const GREEN_EXP_CATS = ['資產設備', '耗材', '零用'];   // 草皮（綠化）標案專用
+const GREEN_EXP_CATS = ['資產設備', '資產配件', '耗材', '零用'];   // 草皮（綠化）標案專用；資產配件是裝在機具上的，例如割草頭
 const expCats = tid => /^green/.test(tid) ? GREEN_EXP_CATS : EXP_CATS;
 
 let API_URL = '', PASSWORD = '';
@@ -1107,10 +1107,15 @@ function expRow(x) {
   return x.fuel ? `<div class="row">${inner}</div>` : `<a class="row" href="#/exp/${x.id}">${inner}</a>`;
 }
 
-const CAT_TONE = { 資產設備: 's1', 材料: 's1', 耗材: 's2', 油料: 's2', 零用: 's3', 工資: 's3' };
+const CAT_TONE = { 資產設備: 's1', 資產配件: 's0', 材料: 's1', 耗材: 's2', 油料: 's2', 零用: 's3', 工資: 's3' };
 const catPill = c => `<span class="pill ${CAT_TONE[c] || 's0'}">${esc(c)}</span>`;
 // 資產設備算在它自己那台，這樣依機具看時，買機具和後來的耗材會在同一組
 const expMachineOf = x => (x.category === ASSET_CAT ? x.item : x.machine) || '';
+// 和機具人員登記的機具名單同一套順序（後台 byMachineName_）：英數在前、中文在後，華盟的放最後
+function byMachineName(a, b) {
+  const last = n => (D.machines.some(m => m.name === n && String(m.note || '').includes('華盟')) ? 1 : 0), chinese = n => (/^[\x00-\x7f]/.test(n) ? 0 : 1);
+  return last(a) - last(b) || chinese(a) - chinese(b) || a.localeCompare(b, 'zh-Hant-TW', { numeric: true, sensitivity: 'base' });
+}
 const EXP_GROUPS = {
   month: { label: '依月份', key: x => x.date.slice(0, 7), title: k => `${+k.slice(0, 4) - 1911} 年 ${+k.slice(5)} 月` },
   machine: { label: '依機具', key: expMachineOf, title: k => k || '通用／沒指定機具' },
@@ -1167,8 +1172,8 @@ function tabExpenses(t) {
     const catKeys = [...fixed, ...Object.keys(cats).filter(c => !fixed.includes(c)).sort((a, b) => sumAmt(cats[b]) - sumAmt(cats[a]))];
     if (f && !catKeys.includes(f)) catKeys.push(f);
     const G = EXP_GROUPS[by], groups = {}; xs.forEach(x => (groups[G.key(x)] = groups[G.key(x)] || []).push(x));
-    // 月份新的在前；機具、廠商花最多的在前，沒指定的放最後
-    const keys = Object.keys(groups).sort((a, b) => by === 'month' ? b.localeCompare(a) : !a - !b || sumAmt(groups[b]) - sumAmt(groups[a]));
+    // 月份新的在前；機具依名稱；廠商花最多的在前；沒指定的放最後
+    const keys = Object.keys(groups).sort((a, b) => by === 'month' ? b.localeCompare(a) : !a - !b || (by === 'machine' ? byMachineName(a, b) : sumAmt(groups[b]) - sumAmt(groups[a])));
     $('#x_tiles').innerHTML = tile('', inTime, words.length ? '搜尋結果' : '全部支出') + catKeys.map(c => tile(c, cats[c] || [], esc(c))).join('');
     $('#x_list').innerHTML = `${keys.map(k => `<div class="card xg"><div class="xh"><b>${esc(G.title(k))}</b><small>${groups[k].length} 筆</small><b class="a">${money(sumAmt(groups[k]))}</b></div>${groups[k].map((x, i) => expLine(x, groups[k][i - 1], by)).join('')}</div>`).join('') || `<div class="card empty">${f || words.length || range !== '|' ? '這個條件沒有支出' : '還沒有支出紀錄'}</div>`}`;
     document.querySelectorAll('.xt').forEach(b => (b.onclick = () => { store.set(fk, b.dataset.c === f ? '' : b.dataset.c); render(); }));
@@ -1196,7 +1201,7 @@ function viewExpBatch(tid) {
   header('批次輸入支出', t.name, t.id);
   $('#main').classList.add('wide');
   let last = {}; try { last = JSON.parse(store.get('td_batch_' + t.id) || '{}'); } catch (e) {}
-  const cats = catNames(t.id), cat0 = cats.includes(last.category) ? last.category : cats.find(c => c !== ASSET_CAT) || cats[0];
+  const cats = catNames(t.id), cat0 = cats.includes(last.category) ? last.category : cats.find(c => !c.startsWith('資產')) || cats[0];
   const mach0 = expMachines(t.id).includes(last.machine) ? last.machine : '';
   $('#main').innerHTML = `
     <div class="card">
@@ -1364,7 +1369,7 @@ function viewExpense(id, kind) {
         <label>品名／說明</label><input id="e_item" value="${esc(v.item)}" placeholder="例：怪手 PC200 租 3 天">
         <div id="e_mbox"><label>用在哪台機具（可不選）</label>
         <select id="e_machine"><option value="">通用（什麼機具都能用）</option>${[...new Set([...expMachines(t.id), v.machine].filter(Boolean))].map(n => `<option ${n === v.machine ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
-        ${expCats(t.id) === GREEN_EXP_CATS ? '<div class="mu" style="font-size:12px;margin-top:4px">只有一台能用就選那台；同機種都能用選「共用」；都能用選「通用」</div>' : ''}</div>
+        ${expCats(t.id) === GREEN_EXP_CATS ? '<div class="mu" style="font-size:12px;margin-top:4px">資產配件選它裝在哪台；耗材只有一台能用就選那台，同機種都能用選「共用」；都能用選「通用」</div>' : ''}</div>
         <label>廠商</label><input id="e_vendor" list="e_vendors" value="${esc(v.vendor)}"><datalist id="e_vendors">${vendors.map(n => `<option>${esc(n)}</option>`).join('')}</datalist>
         <label>對應${esc(t.docType)}（可不選）</label>
         <select id="e_doc"><option value="">不指定</option>${docsOf(t.id).map(d => `<option value="${d.id}" ${d.id === v.docId ? 'selected' : ''}>${esc(d.no)} ${esc(d.title)}</option>`).join('')}</select>
