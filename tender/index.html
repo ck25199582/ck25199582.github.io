@@ -76,6 +76,15 @@ input[type=date]::-webkit-datetime-edit{padding:0}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .grid2>div{min-width:0}
 .grid3{display:grid;grid-template-columns:2fr 3fr 3fr;gap:8px}.grid3>div{min-width:0}
+.wide{max-width:1000px}
+.bcom{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 8px}.bcom>div{min-width:0}
+.brow{display:grid;grid-template-columns:repeat(6,1fr) 34px;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.brow input,.brow select{padding:8px;min-height:40px;font-size:16px}
+.brow [data-k=item]{grid-column:1/7}.brow .rm{grid-column:7;grid-row:1;border:0;background:none;color:var(--muted);font-size:16px;cursor:pointer}
+.brow [data-k=qty],.brow [data-k=price],.brow [data-k=amount]{grid-column:span 2;text-align:right}.brow [data-k=category],.brow [data-k=machine]{grid-column:span 3}
+.brow [data-k=category]{grid-column:1/4}.brow [data-k=machine]{grid-column:4/7}.brow [data-k=qty]{grid-column:1/3}
+.bhead{display:none}
+@media (min-width:760px){.brow{grid-template-columns:3fr 1fr 1.2fr 1.3fr 1.4fr 2.2fr 30px;padding:4px 0;border:0}.brow>[data-k],.brow>.rm{grid-column:auto;grid-row:auto}.brow input,.brow select{font-size:15px}.bhead{display:grid;font-size:12px;color:var(--muted)}}
 .chk{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .chk:first-child{border-top:0}
 .chk>input[type=checkbox]{width:22px;height:22px;flex:none;margin:0}
@@ -342,12 +351,13 @@ function alertsOf(tid) {
 
 /* ---------- 路由 ---------- */
 
-const R = { list: viewList, quick: viewLog, t: viewTender, d: viewDoc, new: viewEdit, edit: viewEdit, log: viewLog, letter: viewLetter, exp: viewExpense, expnew: viewExpense };
+const R = { list: viewList, quick: viewLog, t: viewTender, d: viewDoc, new: viewEdit, edit: viewEdit, log: viewLog, letter: viewLetter, exp: viewExpense, expnew: viewExpense, expbatch: viewExpBatch, expedit: viewExpEdit };
 
 function route() { const h = location.hash.replace(/^#\/?/, ''); return h ? h.split('/').map(decodeURIComponent) : ['list']; }
 
 function render() {
   onLists = null;
+  $('#main').classList.remove('wide');
   if (!D) return;
   const r = route();
   const fn = R[r[0]] || viewList;
@@ -361,7 +371,7 @@ function header(title, sub, tid) {
   const nav = $('#nav');
   if (!tid) { nav.classList.add('hidden'); return; }
   const t = tender(tid);
-  const r = route(); const cur = r[0] === 't' ? (r[2] || 'home') : r[0] === 'd' || r[0] === 'new' || r[0] === 'edit' || r[0] === 'letter' ? 'docs' : r[0] === 'log' ? 'logs' : r[0] === 'exp' || r[0] === 'expnew' ? 'exp' : '';
+  const r = route(); const cur = r[0] === 't' ? (r[2] || 'home') : r[0] === 'd' || r[0] === 'new' || r[0] === 'edit' || r[0] === 'letter' ? 'docs' : r[0] === 'log' ? 'logs' : /^exp/.test(r[0]) ? 'exp' : '';
   const I = {
     home: '<path d="M3 11l9-7 9 7v9H3z"/>',
     docs: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
@@ -1077,6 +1087,8 @@ function expMachines(tid) {
   return [...new Set([...(expCats(tid) === GREEN_EXP_CATS ? GREEN_SHARED : []), ...expOf(tid).filter(e => e.category === ASSET_CAT).map(e => e.item), ...D.machines.map(m => m.name)])].filter(n => n && n !== NO_MACHINE);
 }
 
+const plain = s => String(s ?? '').replace(/[,\s$]/g, '');   // 去掉千分位、空白、$
+
 function expRow(x) {
   const d = x.docId ? doc(x.docId) : null;
   const inner = `<div class="m"><b>${esc(x.item || x.category)}</b><span>${md(x.date)} · ${esc(x.category)}${num(x.price) ? ` · ${area(num(x.qty) ?? 1)} × $${area(x.price)}` : ''}${x.machine && !x.fuel ? ' · ' + esc(x.machine) : ''}${x.vendor ? ' · ' + esc(x.vendor) : ''}${d ? ' · ' + esc(d.no) : ''}${x.fuel ? ' · 來自機具人員登記' : ''}</span></div><div class="amt">${money(Number(x.amount) || 0)}</div>`;
@@ -1096,6 +1108,7 @@ function tabExpenses(t) {
   const months = {}; xs.forEach(x => (months[x.date.slice(0, 7)] = months[x.date.slice(0, 7)] || []).push(x));
   $('#main').innerHTML = `
     <div class="btns"><a class="btn big" href="#/expnew/${t.id}">＋ 記一筆支出</a></div>
+    <div class="btns"><a class="btn sec" href="#/expbatch/${t.id}">批次輸入</a><a class="btn sec" href="#/expedit/${t.id}">批次修改</a></div>
     ${(D.expSync || []).includes(t.id) && (D.logSheets || {})[t.id] ? `<div class="btns"><a class="btn sec" href="https://docs.google.com/spreadsheets/d/${esc(D.logSheets[t.id])}/edit" target="_blank" rel="noopener">開啟雲端施作紀錄</a></div>` : ''}
     ${rangeBox(rk)}
     <div class="card">
@@ -1105,6 +1118,161 @@ function tabExpenses(t) {
     ${Object.keys(months).sort().reverse().map(m => `<h2>${+m.slice(0, 4) - 1911} 年 ${+m.slice(5)} 月 · ${money(sumAmt(months[m]))}</h2><div class="card" style="padding:4px 14px">${months[m].map(expRow).join('')}</div>`).join('')}`;
   document.querySelectorAll('.chip[data-c]').forEach(b => (b.onclick = () => { store.set('td_ef_' + t.id, b.dataset.c === f ? '' : b.dataset.c); render(); }));
   rangeAttach(rk);
+}
+
+/* ---------- 支出：批次輸入、批次修改 ---------- */
+
+const optList = (names, v) => [...new Set([...names, v].filter(Boolean))].map(n => `<option ${n === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
+const catNames = tid => [...new Set([...expCats(tid), ...(D.expenses || []).filter(e => e.tenderId === tid).map(e => e.category)].filter(Boolean))];
+const vendorList = () => `<datalist id="b_vendors">${optList((D.expenses || []).map(e => e.vendor))}</datalist>`;
+const docOptions = t => docsOf(t.id).map(d => `<option value="${d.id}">${esc(d.no)} ${esc(d.title)}</option>`).join('');
+
+/** 一次記多筆：日期、廠商、類別、機具在上面選一次，下面每列只填品名和金額；某一列不同才單獨改 */
+function viewExpBatch(tid) {
+  const t = tender(tid); if (!t) return (location.hash = '#/');
+  $('#hbtn').textContent = '取消'; $('#hbtn').href = `#/t/${t.id}/exp`;
+  header('批次輸入支出', t.name, t.id);
+  $('#main').classList.add('wide');
+  let last = {}; try { last = JSON.parse(store.get('td_batch_' + t.id) || '{}'); } catch (e) {}
+  const cats = catNames(t.id), cat0 = cats.includes(last.category) ? last.category : cats.find(c => c !== ASSET_CAT) || cats[0];
+  const mach0 = expMachines(t.id).includes(last.machine) ? last.machine : '';
+  $('#main').innerHTML = `
+    <div class="card">
+      <b>共同欄位（選一次，下面全部套用）</b>
+      <div class="bcom">
+        <div><label>日期</label><input id="b_date" type="date" value="${today()}"></div>
+        <div><label>廠商</label><input id="b_vendor" list="b_vendors">${vendorList()}</div>
+        <div><label>類別</label><select id="b_cat">${optList(cats, cat0)}</select></div>
+        <div><label>用在哪台機具</label><select id="b_mach"><option value="">通用（什麼機具都能用）</option>${optList(expMachines(t.id), mach0)}</select></div>
+        <div><label>對應${esc(t.docType)}（可不選）</label><select id="b_doc"><option value="">不指定</option>${docOptions(t)}</select></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="brow bhead"><span>品名／說明</span><span>數量</span><span>單價</span><span>金額</span><span>類別</span><span>機具</span><span></span></div>
+      <div id="b_rows"></div>
+      <div class="btns" style="margin:12px 0 0"><button type="button" class="btn sec" id="b_add">＋ 加 5 列</button></div>
+      <div class="mu" style="font-size:12px;margin-top:8px;line-height:1.6">可以從 Excel 複製「品名、數量、單價、金額」整塊貼到品名那格。空白列不會存。某一列的類別或機具不同，直接改那一列就好。</div>
+    </div>
+    <div class="btns stick"><button class="btn" id="b_save">儲存</button></div>`;
+  const COLS = ['item', 'qty', 'price', 'amount'];
+  const cell = (row, k) => row.querySelector(`[data-k=${k}]`);
+  const rowsAll = () => [...document.querySelectorAll('#b_rows .brow')];
+  const used = row => COLS.some(k => cell(row, k).value.trim());
+  const showMachine = row => { cell(row, 'machine').style.visibility = cell(row, 'category').value === ASSET_CAT ? 'hidden' : ''; };
+  const calc = row => { const p = plain(cell(row, 'price').value), q = plain(cell(row, 'qty').value); if (p !== '' && isFinite(p) && isFinite(q)) cell(row, 'amount').value = Math.round(Number(p) * (q === '' ? 1 : Number(q))); };
+  const total = () => { const xs = rowsAll().filter(used); $('#b_save').textContent = xs.length ? `儲存 ${xs.length} 筆，共 ${money(xs.reduce((a, r) => a + (Number(plain(cell(r, 'amount').value)) || 0), 0))}` : '儲存'; };
+  const addRow = () => {
+    $('#b_rows').insertAdjacentHTML('beforeend', `<div class="brow">
+      <input data-k="item" placeholder="品名／說明" aria-label="品名"><input data-k="qty" inputmode="decimal" placeholder="數量" aria-label="數量"><input data-k="price" inputmode="decimal" placeholder="單價" aria-label="單價"><input data-k="amount" inputmode="numeric" placeholder="金額" aria-label="金額">
+      <select data-k="category" aria-label="類別">${optList(cats, $('#b_cat').value)}</select>
+      <select data-k="machine" aria-label="機具"><option value="">通用</option>${optList(expMachines(t.id), $('#b_mach').value)}</select>
+      <button type="button" class="rm" aria-label="刪除這列">✕</button></div>`);
+    const row = $('#b_rows').lastElementChild; showMachine(row); return row;
+  };
+  for (let i = 0; i < 5; i++) addRow();
+  onLists = () => { const ms = expMachines(t.id); syncOptions($('#b_mach'), ms); rowsAll().forEach(r => syncOptions(cell(r, 'machine'), ms)); };
+  // 上面改了，沒有單獨改過的列跟著改
+  const follow = (k, v) => rowsAll().forEach(r => { const s = cell(r, k); if (!s.dataset.own) s.value = v; showMachine(r); });
+  $('#b_cat').onchange = e => follow('category', e.target.value);
+  $('#b_mach').onchange = e => follow('machine', e.target.value);
+  $('#b_add').onclick = () => { for (let i = 0; i < 5; i++) addRow(); };
+  $('#b_rows').onclick = e => { if (!e.target.classList.contains('rm')) return; e.target.closest('.brow').remove(); if (!rowsAll().length) addRow(); total(); };
+  $('#b_rows').addEventListener('change', e => { if (e.target.tagName !== 'SELECT') return; e.target.dataset.own = '1'; showMachine(e.target.closest('.brow')); });
+  $('#main').oninput = e => {
+    dirty = true;
+    const row = e.target.closest('#b_rows .brow'); if (!row) return;
+    if (e.target.dataset.k === 'qty' || e.target.dataset.k === 'price') calc(row);
+    total();
+  };
+  // Enter 跳到下一列同一欄
+  $('#b_rows').onkeydown = e => {
+    if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return;
+    e.preventDefault(); cell(e.target.closest('.brow').nextElementSibling || addRow(), e.target.dataset.k).focus();
+  };
+  // 從 Excel 貼上：一列一筆、Tab 分欄，從游標所在的那格往右往下填
+  $('#b_rows').addEventListener('paste', e => {
+    const at = COLS.indexOf(e.target.dataset.k), text = (e.clipboardData.getData('text/plain') || '').replace(/\r/g, '').replace(/\n+$/, '');
+    if (at < 0 || !/[\t\n]/.test(text)) return;
+    e.preventDefault();
+    let row = e.target.closest('.brow');
+    text.split('\n').filter(l => l.trim()).forEach((line, i) => {
+      if (i) row = row.nextElementSibling || addRow();
+      const vals = line.split('\t').slice(0, COLS.length - at);
+      vals.forEach((v, j) => { cell(row, COLS[at + j]).value = COLS[at + j] === 'item' ? v.trim() : plain(v); });
+      if (!vals[COLS.indexOf('amount') - at]) calc(row);
+    });
+    dirty = true; total();
+  });
+  $('#b_save').onclick = () => {
+    const rows = rowsAll().filter(used), date = $('#b_date').value, vendor = $('#b_vendor').value.trim(), docId = $('#b_doc').value;
+    if (!date) return toast('請選日期');
+    if (!rows.length) return toast('還沒有填任何一筆');
+    const out = [];
+    for (const row of rows) {
+      const g = k => cell(row, k).value.trim(), name = g('item') || `第 ${rowsAll().indexOf(row) + 1} 列`;
+      const price = plain(g('price')), qty = plain(g('qty')) || (price ? '1' : ''), amount = Number(plain(g('amount')));
+      const bad = !isFinite(qty) ? 'qty' : !isFinite(price) ? 'price' : !amount ? 'amount' : '';
+      if (bad) { cell(row, bad).focus(); return toast(`「${name}」的${{ qty: '數量', price: '單價', amount: '金額' }[bad]}沒有填對`); }
+      out.push({ date, vendor, docId, item: g('item'), qty, price, amount, category: g('category'), machine: g('machine'), note: '' });
+    }
+    store.set('td_last_t', t.id); store.set('td_batch_' + t.id, JSON.stringify({ category: $('#b_cat').value, machine: $('#b_mach').value }));
+    api('addExpenses', { tenderId: t.id, expenses: out }).then(res => {
+      D = res; dirty = false; location.hash = `#/t/${t.id}/exp`;
+      toast(res.logSyncError ? '支出已儲存，但雲端施作紀錄沒寫入，下次儲存會再補寫' : `已儲存 ${out.length} 筆`);
+    }).catch(e => toast(e.message));
+  };
+  refreshLists();
+}
+
+/** 勾選多筆支出，一次改成同樣的類別、機具、日期、廠商或單據 */
+function viewExpEdit(tid) {
+  const t = tender(tid); if (!t) return (location.hash = '#/');
+  $('#hbtn').textContent = '返回'; $('#hbtn').href = `#/t/${t.id}/exp`;
+  header('批次修改支出', t.name, t.id);
+  const KEEP = '__keep';
+  let cat = '';
+  const xs = () => expOf(t.id).filter(x => !x.fuel && (!cat || x.category === cat));
+  const picked = () => [...document.querySelectorAll('#m_list input:checked')].map(i => i.value);
+  const machineOpts = () => `<option value="${KEEP}">不改</option><option value="">通用（什麼機具都能用）</option>${optList(expMachines(t.id))}`;
+  $('#main').innerHTML = `
+    <h2>1. 勾選要改的支出</h2>
+    <div class="card" style="padding:10px 14px">
+      <div class="chips" id="m_cats">${['', ...catNames(t.id)].map(c => `<button type="button" class="chip ${c === cat ? 'on' : ''}" data-c="${esc(c)}">${esc(c || '全部')}</button>`).join('')}</div>
+      <label class="chk" style="margin:8px 0 0;color:inherit;font-size:15px"><input type="checkbox" id="m_all"><b>全選</b></label>
+      <div id="m_list"></div>
+    </div>
+    <h2>2. 要改成什麼<span class="mu">（沒動的欄位維持原樣）</span></h2>
+    <div class="card" id="m_form">
+      <div class="grid2">
+        <div><label style="margin-top:0">類別</label><select id="m_cat"><option value="${KEEP}">不改</option>${optList(catNames(t.id))}</select></div>
+        <div><label style="margin-top:0">機具</label><select id="m_mach">${machineOpts()}</select></div>
+        <div><label>日期（空白不改）</label><input id="m_date" type="date"></div>
+        <div><label>廠商（空白不改）</label><input id="m_vendor" list="b_vendors">${vendorList()}</div>
+      </div>
+      <label>對應${esc(t.docType)}</label><select id="m_doc"><option value="${KEEP}">不改</option><option value="">不指定</option>${docOptions(t)}</select>
+      <div class="mu" style="font-size:12px;margin-top:8px">資產設備本身就是機具，不會填機具欄。品名、數量、金額要改，請點進那一筆。</div>
+    </div>
+    <div class="btns stick"><button class="btn" id="m_save"></button></div>`;
+  const count = () => { const n = picked().length, all = document.querySelectorAll('#m_list input').length; $('#m_save').textContent = n ? `修改 ${n} 筆` : '請先勾選支出'; $('#m_save').disabled = !n; $('#m_all').checked = !!n && n === all; };
+  const list = () => {
+    $('#m_list').innerHTML = xs().map(x => `<label class="chk" style="margin:0;color:inherit;font-size:15px"><input type="checkbox" value="${esc(x.id)}"><span class="m"><b>${esc(x.item || x.category)}</b><span>${md(x.date)} · ${esc(x.category)}${x.category === ASSET_CAT ? '' : ' · ' + esc(x.machine || '通用')}${x.vendor ? ' · ' + esc(x.vendor) : ''}</span></span><span class="amt">${money(Number(x.amount) || 0)}</span></label>`).join('') || '<div class="empty">沒有支出</div>';
+    count();
+  };
+  list();
+  $('#m_cats').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; cat = b.dataset.c; document.querySelectorAll('#m_cats .chip').forEach(c => c.classList.toggle('on', c === b)); list(); };
+  $('#m_all').onchange = e => { document.querySelectorAll('#m_list input').forEach(i => (i.checked = e.target.checked)); count(); };
+  $('#m_list').onchange = count;
+  $('#m_form').oninput = () => (dirty = true);
+  onLists = () => { const s = $('#m_mach'), v = s.value; s.innerHTML = machineOpts(); s.value = v; if (s.selectedIndex < 0) s.value = KEEP; };
+  $('#m_save').onclick = () => {
+    const ids = picked(), patch = {};
+    [['category', '#m_cat'], ['machine', '#m_mach'], ['docId', '#m_doc']].forEach(([k, q]) => { if ($(q).value !== KEEP) patch[k] = $(q).value; });
+    if ($('#m_date').value) patch.date = $('#m_date').value;
+    if ($('#m_vendor').value.trim()) patch.vendor = $('#m_vendor').value.trim();
+    if (!Object.keys(patch).length) return toast('請選要改成什麼');
+    save('updateExpenses', { ids, patch }).then(ok => { if (ok && !D.logSyncError) toast(`已修改 ${ids.length} 筆`); });
+  };
+  refreshLists();
 }
 
 function viewExpense(id, kind) {
@@ -1117,7 +1285,6 @@ function viewExpense(id, kind) {
   $('#hbtn').textContent = '取消'; $('#hbtn').href = fromList ? '#/' : `#/t/${t.id}/exp`;
   const v = x || { date: today(), category: '', item: '', qty: '', price: '', amount: '', vendor: '', docId: '', machine: '', note: '' };
   const vendors = [...new Set((D.expenses || []).map(e => e.vendor).filter(Boolean))];
-  const plain = s => String(s ?? '').replace(/[,\s$]/g, '');
   const draw = () => {
     header(isNew ? '記支出' : '修改支出', t.name, fromList ? null : t.id);
     $('#main').innerHTML = `
@@ -1212,7 +1379,7 @@ window.AutoUpdate.canReload = () => !dirty;
 window.addEventListener('autoupdate:data', async () => {
   if (!D || !PASSWORD) return;
   const r = route()[0];
-  if (r === 'log' || r === 'quick' || r === 'exp' || r === 'expnew') return refreshLists();   // 填表中只更新名單
+  if (r === 'log' || r === 'quick' || /^exp/.test(r)) return refreshLists();   // 填表中只更新名單
   if (r === 'new' || r === 'edit' || r === 'letter') return;
   try { D = await api('getAll', {}, true); if (!dirty && !document.activeElement.matches('input,textarea,select')) { const y = scrollY; render(); scrollTo(0, y); } } catch (e) {}
 });
